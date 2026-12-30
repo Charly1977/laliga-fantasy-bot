@@ -2,9 +2,12 @@ from __future__ import annotations
 
 import base64
 import html
+import json
+import math
 import os
 import smtplib
 import ssl
+import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta
@@ -31,6 +34,7 @@ FANTASY_SCOPE = f"openid {FANTASY_CLIENT_ID} offline_access"
 BASE_DIR = Path(__file__).resolve().parent
 ENV_PATH = BASE_DIR / ".env"
 REPORT_PATH = BASE_DIR / "informe.html"
+WEB_DOCS_DIR = BASE_DIR / "docs"
 
 POSITION_MAP: dict[str, str] = {
     "1": "POR",
@@ -394,34 +398,14 @@ def compute_price_metrics(
     }
 
 
-def build_laliga_fixture_context(
-    client: FantasyClient, club_names_by_id: dict[str, str], max_workers: int = 8
-) -> tuple[int, dict[str, dict[str, Any]]]:
-    """Calcula la clasificacion real de LaLiga y el proximo partido de cada equipo."""
-    week_info = client.get_current_week()
-    is_live = bool(week_info.get("isLive"))
-    current_wk = int(week_info.get("weekNumber") or 1)
-    next_wk = int(week_info.get("nextWeek") or (current_wk + 1))
-    target_week = next_wk if is_live else current_wk
-
-    weeks_to_fetch = list(range(1, target_week + 1))
-    calendars: dict[int, list[dict[str, Any]]] = {}
-
-    def _fetch_week(w: int) -> tuple[int, list[dict[str, Any]]]:
-        try:
-            return w, client.get_calendar(w)
-        except Exception:
-            return w, []
-
-    with ThreadPoolExecutor(max_workers=max_workers) as executor:
-        futures = [executor.submit(_fetch_week, w) for w in weeks_to_fetch]
-        for fut in as_completed(futures):
-            w, matches = fut.result()
-            calendars[w] = matches
-
-    # Construir clasificacion real a partir de partidos disputados
+def _build_week_fixtures(
+    calendars: dict[int, list[dict[str, Any]]],
+    week_num: int,
+    club_names_by_id: dict[str, str],
+) -> dict[str, dict[str, Any]]:
+    """Construye la clasificacion previa a week_num y los cruces de week_num."""
     table: dict[str, dict[str, int]] = {}
-    for w in range(1, target_week + 1):
+    for w in range(1, week_num):
         for match in calendars.get(w, []):
             lid = str(match.get("localId") or "")
             vid = str(match.get("visitorId") or "")
@@ -459,8 +443,8 @@ def build_laliga_fixture_context(
         tid: idx for idx, (tid, _) in enumerate(sorted_teams, start=1)
     }
 
-    next_fixture_by_team: dict[str, dict[str, Any]] = {}
-    for match in calendars.get(target_week, []):
+    fixtures_by_team: dict[str, dict[str, Any]] = {}
+    for match in calendars.get(week_num, []):
         lid = str(match.get("localId") or "")
         vid = str(match.get("visitorId") or "")
         if not lid or not vid:
@@ -470,20 +454,55 @@ def build_laliga_fixture_context(
         l_rank = rank_by_team.get(lid, 10)
         v_rank = rank_by_team.get(vid, 10)
 
-        next_fixture_by_team[lid] = {
+        fixtures_by_team[lid] = {
             "opponent_id": vid,
             "opponent_name": v_name,
             "opponent_rank": v_rank,
             "is_home": True,
         }
-        next_fixture_by_team[vid] = {
+        fixtures_by_team[vid] = {
             "opponent_id": lid,
             "opponent_name": l_name,
             "opponent_rank": l_rank,
             "is_home": False,
         }
+    return fixtures_by_team
 
-    return target_week, next_fixture_by_team
+
+def build_laliga_fixture_context(
+    client: FantasyClient, club_names_by_id: dict[str, str], max_workers: int = 8
+) -> tuple[int, dict[str, dict[str, Any]], int | None, dict[str, dict[str, Any]]]:
+    """Calcula la clasificacion real de LaLiga y los cruces de la proxima y ultima jornada."""
+    week_info = client.get_current_week()
+    is_live = bool(week_info.get("isLive"))
+    current_wk = int(week_info.get("weekNumber") or 1)
+    next_wk = int(week_info.get("nextWeek") or (current_wk + 1))
+    target_week = next_wk if is_live else current_wk
+    prev_wk_raw = week_info.get("previousWeek")
+    prev_week = int(prev_wk_raw) if prev_wk_raw else (target_week - 1 if target_week > 1 else None)
+
+    weeks_to_fetch = list(range(1, target_week + 1))
+    calendars: dict[int, list[dict[str, Any]]] = {}
+
+    def _fetch_week(w: int) -> tuple[int, list[dict[str, Any]]]:
+        try:
+            return w, client.get_calendar(w)
+        except Exception:
+            return w, []
+
+    with ThreadPoolExecutor(max_workers=max_workers) as executor:
+        futures = [executor.submit(_fetch_week, w) for w in weeks_to_fetch]
+        for fut in as_completed(futures):
+            w, matches = fut.result()
+            calendars[w] = matches
+
+    next_fixture_by_team = _build_week_fixtures(calendars, target_week, club_names_by_id)
+    prev_fixture_by_team = (
+        _build_week_fixtures(calendars, prev_week, club_names_by_id)
+        if prev_week and prev_week >= 1
+        else {}
+    )
+    return target_week, next_fixture_by_team, prev_week, prev_fixture_by_team
 
 
 def compute_expected_points(
@@ -2282,6 +2301,306 @@ def render_team_value_chart_section(series: list[dict[str, Any]]) -> str:
     return kpi_cards + chart_html + legend_html
 
 
+def build_estimated_vs_real_report(
+    my_players: list[dict[str, Any]],
+    lineup: dict[str, Any],
+    prev_week: int | None,
+    prev_fixture_by_team: dict[str, dict[str, Any]],
+    next_fixture_by_team: dict[str, dict[str, Any]],
+    target_week: int | None,
+) -> dict[str, Any]:
+    """Compara puntos estimados por el modelo vs. puntos reales en la ultima jornada disputada."""
+    starter_ids = {p["id"] for p in (lineup.get("starters") or [])}
+    coach_id = (lineup.get("coach") or {}).get("id", "")
+    captain_id = (lineup.get("captain") or {}).get("id", "")
+    bench_order = {p["id"]: idx for idx, p in enumerate(lineup.get("bench") or [], start=1)}
+
+    rows: list[dict[str, Any]] = []
+    for p in my_players:
+        pm = p.get("playerMaster") or {}
+        pid = str(pm.get("id", ""))
+        pos = POSITION_MAP.get(str(pm.get("positionId", "")), "?")
+        status = str(pm.get("playerStatus") or "ok").lower()
+
+        if pid in starter_ids or (pos == "ENT" and pid == coach_id):
+            role = "Titular"
+            role_order = 0
+            bench_rank = None
+        elif pid in bench_order:
+            role = "Reserva"
+            role_order = 1
+            bench_rank = bench_order[pid]
+        else:
+            role = "No convocado"
+            role_order = 2
+            bench_rank = None
+
+        es_capitan = pid == captain_id
+
+        # Proyeccion actual (proxima jornada)
+        proj_next = compute_expected_points(pm, next_fixture_by_team)
+
+        # Backtest sin fuga de datos para la ultima jornada disputada (prev_week)
+        last_stats = pm.get("lastStats") or []
+        prev_entry = None
+        prior_stats: list[dict[str, Any]] = []
+        if prev_week is not None and isinstance(last_stats, list):
+            for st in last_stats:
+                if not isinstance(st, dict):
+                    continue
+                wn = int(st.get("weekNumber") or 0)
+                if wn == prev_week:
+                    prev_entry = st
+                elif 0 < wn < prev_week:
+                    prior_stats.append(st)
+
+        real_pts_prev: float | None = None
+        mins_prev: int | None = None
+        if prev_entry is not None and prev_entry.get("totalPoints") is not None:
+            real_pts_prev = float(prev_entry["totalPoints"])
+            stats_dict = prev_entry.get("stats") or {}
+            mins_pair = stats_dict.get("mins_played")
+            if isinstance(mins_pair, list) and mins_pair:
+                mins_prev = int(round(float(mins_pair[0] or 0)))
+
+        # Reconstruir media de temporada previa a prev_week para evitar fuga de datos
+        total_pts_season = float(pm.get("points") or 0.0)
+        avg_pts_season = float(pm.get("averagePoints") or 0.0)
+        if real_pts_prev is not None and avg_pts_season > 0 and total_pts_season > 0:
+            est_games = max(1, int(round(total_pts_season / avg_pts_season)))
+            prior_avg = (
+                (total_pts_season - real_pts_prev) / (est_games - 1)
+                if est_games > 1
+                else avg_pts_season
+            )
+        else:
+            prior_avg = avg_pts_season
+
+        pm_prior = dict(pm)
+        pm_prior["lastStats"] = prior_stats
+        pm_prior["averagePoints"] = max(0.0, prior_avg)
+        proj_prev = compute_expected_points(pm_prior, prev_fixture_by_team)
+        est_pts_prev = float(proj_prev["puntos_esperados"])
+
+        if real_pts_prev is not None:
+            dif_pts = real_pts_prev - est_pts_prev
+            pct_dif = (dif_pts / est_pts_prev * 100.0) if est_pts_prev > 0.01 else None
+        else:
+            dif_pts = None
+            pct_dif = None
+
+        rows.append(
+            {
+                "id": pid,
+                "jugador": str(pm.get("nickname") or pm.get("name") or "Desconocido"),
+                "club": str((pm.get("team") or {}).get("name") or ""),
+                "posicion": pos,
+                "pos_order": POSITION_ORDER.get(pos, 99),
+                "estado": status,
+                "rol": role,
+                "role_order": role_order,
+                "reserva_num": bench_rank,
+                "es_capitan": es_capitan,
+                "partido_prev": proj_prev["fixture_label"],
+                "minutos_prev": mins_prev,
+                "estimado_prev": round(est_pts_prev, 2),
+                "real_prev": round(real_pts_prev, 2) if real_pts_prev is not None else None,
+                "dif_pts": round(dif_pts, 2) if dif_pts is not None else None,
+                "pct_dif": round(pct_dif, 2) if pct_dif is not None else None,
+                "media_temp": round(avg_pts_season, 2),
+                "estimado_next": round(float(proj_next["puntos_esperados"]), 2),
+                "partido_next": proj_next["fixture_label"],
+            }
+        )
+
+    # Ordenar por rol (Titular -> Reserva -> No convocado) y dentro por posicion (POR -> DEF -> MED -> DEL -> ENT)
+    rows.sort(key=lambda r: (r["role_order"], r["pos_order"], -r["estimado_next"]))
+
+    # Resumen KPI de la ultima jornada disputada
+    titulares = [r for r in rows if r["rol"] == "Titular"]
+    tit_est_total = sum(
+        r["estimado_prev"] * (2.0 if r["es_capitan"] else 1.0) for r in titulares
+    )
+    tit_real_total = sum(
+        (r["real_prev"] or 0.0) * (2.0 if r["es_capitan"] else 1.0) for r in titulares
+    )
+    all_with_real = [r for r in rows if r["real_prev"] is not None]
+    mae = (
+        sum(abs(r["real_prev"] - r["estimado_prev"]) for r in all_with_real) / len(all_with_real)
+        if all_with_real
+        else 0.0
+    )
+    total_est_all = sum(r["estimado_prev"] for r in all_with_real)
+    total_real_all = sum(r["real_prev"] for r in all_with_real)
+
+    return {
+        "prev_week": prev_week,
+        "target_week": target_week,
+        "summary": {
+            "titulares_estimado": round(tit_est_total, 2),
+            "titulares_real": round(tit_real_total, 2),
+            "titulares_dif": round(tit_real_total - tit_est_total, 2),
+            "plantilla_estimado": round(total_est_all, 2),
+            "plantilla_real": round(total_real_all, 2),
+            "plantilla_dif": round(total_real_all - total_est_all, 2),
+            "mae": round(mae, 2),
+            "jugadores_evaluados": len(all_with_real),
+        },
+        "rows": rows,
+    }
+
+
+def render_estimated_vs_real_section(est_real: dict[str, Any]) -> str:
+    """Renderiza el apartado 8: Estimado vs. Real de mi plantilla en HTML."""
+    rows = est_real.get("rows") or []
+    prev_week = est_real.get("prev_week")
+    target_week = est_real.get("target_week")
+    summary = est_real.get("summary") or {}
+
+    if not rows:
+        return (
+            '<p style="margin:8px 0 0;padding:14px;background:#f8fafc;border:1px solid #e2e8f0;'
+            'border-radius:8px;color:#64748b;font-size:13px;">No hay datos suficientes de tu plantilla.</p>'
+        )
+
+    pw_lbl = f"J{prev_week}" if prev_week else "Últ. J"
+    nw_lbl = f"J{target_week}" if target_week else "Próx. J"
+
+    tit_dif = float(summary.get("titulares_dif") or 0.0)
+    tit_dif_color = delta_color(tit_dif)
+    all_dif = float(summary.get("plantilla_dif") or 0.0)
+    all_dif_color = delta_color(all_dif)
+
+    kpi_cards = (
+        '<table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:16px;">'
+        "<tr>"
+        '<td width="24%" style="padding:12px 14px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;">'
+        f'<div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#64748b;">11 Titular + ENT (Est. {html.escape(pw_lbl)})</div>'
+        f'<div style="font-size:18px;font-weight:800;color:#0f172a;margin-top:4px;">{fmt_pts(summary.get("titulares_estimado", 0))} pts</div>'
+        '<div style="font-size:11px;color:#64748b;margin-top:2px;">Con Capitán x2</div>'
+        "</td>"
+        '<td width="1.3%"></td>'
+        '<td width="24%" style="padding:12px 14px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;">'
+        f'<div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#64748b;">11 Titular + ENT (Real {html.escape(pw_lbl)})</div>'
+        f'<div style="font-size:18px;font-weight:800;color:{tit_dif_color};margin-top:4px;">{fmt_pts(summary.get("titulares_real", 0))} pts</div>'
+        f'<div style="font-size:11px;font-weight:700;color:{tit_dif_color};margin-top:2px;">{"+" if tit_dif > 0 else ""}{fmt_pts(tit_dif)} pts vs. estimado</div>'
+        "</td>"
+        '<td width="1.3%"></td>'
+        '<td width="24%" style="padding:12px 14px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;">'
+        f'<div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#64748b;">Plantilla completa ({html.escape(pw_lbl)})</div>'
+        f'<div style="font-size:18px;font-weight:800;color:{all_dif_color};margin-top:4px;">{fmt_pts(summary.get("plantilla_real", 0))} vs {fmt_pts(summary.get("plantilla_estimado", 0))}</div>'
+        f'<div style="font-size:11px;font-weight:700;color:{all_dif_color};margin-top:2px;">{"+" if all_dif > 0 else ""}{fmt_pts(all_dif)} pts (sin Cap. x2 · {summary.get("jugadores_evaluados", 0)} jug.)</div>'
+        "</td>"
+        '<td width="1.3%"></td>'
+        '<td width="24%" style="padding:12px 14px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;">'
+        '<div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#64748b;">Error medio (MAE)</div>'
+        f'<div style="font-size:18px;font-weight:800;color:#0f172a;margin-top:4px;">±{fmt_pts(summary.get("mae", 0))} pts</div>'
+        '<div style="font-size:11px;color:#64748b;margin-top:2px;">Desviación media por jugador</div>'
+        "</td>"
+        "</tr></table>"
+    )
+
+    pad = "8px 7px"
+    th_left = (
+        f"padding:{pad};text-align:left;font-size:11px;font-weight:700;"
+        "text-transform:uppercase;letter-spacing:0.4px;color:#475569;"
+        "background:#f8fafc;border-bottom:2px solid #e2e8f0;"
+    )
+    th_right = (
+        f"padding:{pad};text-align:right;font-size:11px;font-weight:700;"
+        "text-transform:uppercase;letter-spacing:0.4px;color:#475569;"
+        "background:#f8fafc;border-bottom:2px solid #e2e8f0;"
+    )
+    th_center = (
+        f"padding:{pad};text-align:center;font-size:11px;font-weight:700;"
+        "text-transform:uppercase;letter-spacing:0.4px;color:#475569;"
+        "background:#f8fafc;border-bottom:2px solid #e2e8f0;"
+    )
+
+    role_styles = {
+        "Titular": ("#dcfce7", "#166534"),
+        "Reserva": ("#fef3c7", "#92400e"),
+        "No convocado": ("#e2e8f0", "#475569"),
+    }
+
+    rows_html: list[str] = []
+    for idx, r in enumerate(rows):
+        row_bg = "#fffbeb" if r["es_capitan"] else ("#ffffff" if idx % 2 == 0 else "#f8fafc")
+        r_bg, r_fg = role_styles.get(r["rol"], ("#e2e8f0", "#475569"))
+        role_txt = f'Reserva #{r["reserva_num"]}' if r["rol"] == "Reserva" and r.get("reserva_num") else r["rol"]
+        role_badge = (
+            f'<span style="display:inline-block;padding:2px 8px;border-radius:999px;'
+            f'font-size:11px;font-weight:700;background:{r_bg};color:{r_fg};">'
+            f"{html.escape(role_txt)}</span>"
+        )
+        cap_badge = (
+            ' <span style="display:inline-block;padding:1px 6px;border-radius:4px;'
+            'font-size:10px;font-weight:800;background:#f59e0b;color:#ffffff;">CAP x2</span>'
+            if r["es_capitan"]
+            else ""
+        )
+        club_html = (
+            f'<div style="font-size:11px;color:#64748b;margin-top:2px;">{html.escape(r["club"])}</div>'
+            if r.get("club")
+            else ""
+        )
+        min_str = f'{r["minutos_prev"]}\'' if r.get("minutos_prev") is not None else "—"
+        if r["real_prev"] is not None:
+            real_str = f'{fmt_pts(r["real_prev"])} pts'
+            dif_val = float(r["dif_pts"])
+            dif_col = delta_color(dif_val)
+            sign = "+" if dif_val > 0 else ""
+            pct_sub = (
+                f'<div style="font-size:10.5px;font-weight:600;color:{dif_col};margin-top:2px;">{fmt_pct(float(r["pct_dif"]))}</div>'
+                if r.get("pct_dif") is not None
+                else ""
+            )
+            dif_td = (
+                f'<td style="padding:{pad};border-bottom:1px solid #e2e8f0;text-align:right;font-size:12px;font-weight:700;color:{dif_col};white-space:nowrap;">'
+                f"{sign}{fmt_pts(dif_val)} pts{pct_sub}</td>"
+            )
+        else:
+            real_str = "N/J"
+            dif_td = f'<td style="padding:{pad};border-bottom:1px solid #e2e8f0;text-align:right;font-size:12px;color:#94a3b8;white-space:nowrap;">N/J</td>'
+
+        rows_html.append(
+            f'<tr style="background:{row_bg};">'
+            f'<td style="padding:{pad};border-bottom:1px solid #e2e8f0;text-align:center;white-space:nowrap;">{role_badge}</td>'
+            f'<td style="padding:{pad};border-bottom:1px solid #e2e8f0;font-size:12.5px;font-weight:600;color:#0f172a;">'
+            f'{html.escape(r["jugador"])}{cap_badge}{status_badge(r["estado"])}{club_html}</td>'
+            f'<td style="padding:{pad};border-bottom:1px solid #e2e8f0;text-align:center;">{pos_badge(r["posicion"])}</td>'
+            f'<td style="padding:{pad};border-bottom:1px solid #e2e8f0;font-size:12px;color:#475569;white-space:nowrap;">{html.escape(r["partido_prev"])}</td>'
+            f'<td style="padding:{pad};border-bottom:1px solid #e2e8f0;text-align:right;font-size:12px;color:#475569;white-space:nowrap;">{min_str}</td>'
+            f'<td style="padding:{pad};border-bottom:1px solid #e2e8f0;text-align:right;font-size:12.5px;color:#334155;white-space:nowrap;">{fmt_pts(r["estimado_prev"])} pts</td>'
+            f'<td style="padding:{pad};border-bottom:1px solid #e2e8f0;text-align:right;font-size:12.5px;font-weight:700;color:#0f172a;white-space:nowrap;">{real_str}</td>'
+            f"{dif_td}"
+            f'<td style="padding:{pad};border-bottom:1px solid #e2e8f0;text-align:right;font-size:12px;color:#475569;white-space:nowrap;">{fmt_pts(r["media_temp"])}</td>'
+            f'<td style="padding:{pad};border-bottom:1px solid #e2e8f0;text-align:right;font-size:12.5px;font-weight:700;color:#1d4ed8;white-space:nowrap;">{fmt_pts(r["estimado_next"])} pts</td>'
+            f"</tr>"
+        )
+
+    return (
+        kpi_cards
+        + '<div style="overflow-x:auto;">'
+        + '<table width="100%" cellpadding="0" cellspacing="0" border="0" '
+        + 'style="border-collapse:collapse;width:100%;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;">'
+        + "<thead><tr>"
+        + f'<th style="{th_center}">Rol</th>'
+        + f'<th style="{th_left}">Jugador</th>'
+        + f'<th style="{th_center}">Pos.</th>'
+        + f'<th style="{th_left}">Partido {html.escape(pw_lbl)}</th>'
+        + f'<th style="{th_right}">Min. {html.escape(pw_lbl)}</th>'
+        + f'<th style="{th_right}">Estimado {html.escape(pw_lbl)}</th>'
+        + f'<th style="{th_right}">Real {html.escape(pw_lbl)}</th>'
+        + f'<th style="{th_right}">Dif. (Real - Est.)</th>'
+        + f'<th style="{th_right}">Media temp.</th>'
+        + f'<th style="{th_right}">Estimado {html.escape(nw_lbl)}</th>'
+        + "</tr></thead>"
+        + f'<tbody>{"".join(rows_html)}</tbody>'
+        + "</table></div>"
+    )
+
+
 def generate_html_report(
     league_name: str,
     manager_name: str,
@@ -2296,6 +2615,7 @@ def generate_html_report(
     buy_groups: list[tuple[str, pd.DataFrame]],
     sell_groups: list[tuple[str, pd.DataFrame]],
     team_value_series: list[dict[str, Any]],
+    estimated_vs_real: dict[str, Any],
 ) -> str:
     now_str = datetime.now().strftime("%d/%m/%Y %H:%M")
 
@@ -2390,6 +2710,17 @@ def generate_html_report(
         + section_card_close
     )
 
+    pw_tag = f"Jornada {estimated_vs_real.get('prev_week')}" if estimated_vs_real.get("prev_week") else "última jornada"
+    sec8 = (
+        section_card_open
+        + '<h2 style="margin:0 0 6px;font-size:18px;font-weight:800;color:#0f172a;">8. Puntos estimados vs. reales (Mi plantilla)</h2>'
+        + '<p style="margin:0 0 16px;font-size:13px;color:#64748b;">'
+        + f"Comparativa del valor estimado por el modelo (sin fuga de datos, usando solo estadísticas previas a la {html.escape(pw_tag)}) frente a los puntos reales obtenidos, ordenada por Titular, Reserva y No convocado, y por posición (POR → DEF → MED → DEL → ENT)."
+        + "</p>"
+        + render_estimated_vs_real_section(estimated_vs_real)
+        + section_card_close
+    )
+
     return f"""<!DOCTYPE html>
 <html lang="es">
 <head>
@@ -2450,6 +2781,7 @@ def generate_html_report(
               {sec5}
               {sec6}
               {sec7}
+              {sec8}
 
               <table width="100%" cellpadding="0" cellspacing="0" border="0">
                 <tr>
@@ -2467,6 +2799,77 @@ def generate_html_report(
 </body>
 </html>
 """
+
+
+def _df_to_clean_records(df: pd.DataFrame) -> list[dict[str, Any]]:
+    """Convierte un DataFrame a lista de dicts sin NaN/Inf para JSON valido."""
+    if df is None or df.empty:
+        return []
+    records: list[dict[str, Any]] = []
+    for raw in df.to_dict(orient="records"):
+        clean: dict[str, Any] = {}
+        for k, v in raw.items():
+            if isinstance(v, float) and (math.isnan(v) or math.isinf(v)):
+                clean[k] = None
+            elif pd.isna(v):
+                clean[k] = None
+            else:
+                clean[k] = v
+        records.append(clean)
+    return records
+
+
+def export_web_data(
+    league_name: str,
+    manager_name: str,
+    team_position: Any,
+    team_money: float,
+    team_value: float,
+    df_my_squad: pd.DataFrame,
+    df_rivals_top10: pd.DataFrame,
+    df_market_up: pd.DataFrame,
+    df_market_down: pd.DataFrame,
+    lineup: dict[str, Any],
+    buy_groups: list[tuple[str, pd.DataFrame]],
+    sell_groups: list[tuple[str, pd.DataFrame]],
+    team_value_series: list[dict[str, Any]],
+    estimated_vs_real: dict[str, Any],
+) -> Path:
+    """Exporta todos los datos estructurados a docs/data.json y docs/data.js para la app web."""
+    WEB_DOCS_DIR.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "meta": {
+            "league_name": league_name,
+            "manager_name": manager_name,
+            "team_position": team_position,
+            "team_money": team_money,
+            "team_value": team_value,
+            "target_week": lineup.get("target_week"),
+            "generated_at": datetime.now().strftime("%d/%m/%Y %H:%M"),
+            "generated_iso": datetime.now().isoformat(timespec="seconds"),
+        },
+        "my_squad": _df_to_clean_records(df_my_squad),
+        "rivals_top10": _df_to_clean_records(df_rivals_top10),
+        "market_up": _df_to_clean_records(df_market_up),
+        "market_down": _df_to_clean_records(df_market_down),
+        "lineup": lineup,
+        "buy_proposals": [
+            {"bucket": label, "rows": _df_to_clean_records(df_b)}
+            for label, df_b in buy_groups
+        ],
+        "sell_proposals": [
+            {"bucket": label, "rows": _df_to_clean_records(df_s)}
+            for label, df_s in sell_groups
+        ],
+        "team_value_30d": team_value_series,
+        "estimated_vs_real": estimated_vs_real,
+    }
+    json_str = json.dumps(payload, ensure_ascii=False, indent=2)
+    json_path = WEB_DOCS_DIR / "data.json"
+    js_path = WEB_DOCS_DIR / "data.js"
+    json_path.write_text(json_str, encoding="utf-8")
+    js_path.write_text(f"window.FANTASY_DATA = {json_str};\n", encoding="utf-8")
+    return json_path
 
 
 def send_report_email(
@@ -2609,7 +3012,9 @@ def main() -> int:
         flush=True,
     )
     histories = fetch_histories_parallel(client, all_player_ids)
-    target_week, next_fixture_by_team = build_laliga_fixture_context(client, club_names_by_id)
+    target_week, next_fixture_by_team, prev_week, prev_fixture_by_team = (
+        build_laliga_fixture_context(client, club_names_by_id)
+    )
 
     print("5/6 Procesando tablas con pandas y optimizando alineación...", flush=True)
 
@@ -2841,6 +3246,16 @@ def main() -> int:
         days=30,
     )
 
+    # --- Seccion 8: Puntos estimados vs. reales (Mi plantilla) ---
+    estimated_vs_real = build_estimated_vs_real_report(
+        my_players=my_players,
+        lineup=lineup,
+        prev_week=prev_week,
+        prev_fixture_by_team=prev_fixture_by_team,
+        next_fixture_by_team=next_fixture_by_team,
+        target_week=target_week,
+    )
+
     print(f"6/6 Generando {REPORT_PATH.name}...", flush=True)
     report_html = generate_html_report(
         league_name=league_name,
@@ -2856,13 +3271,31 @@ def main() -> int:
         buy_groups=buy_groups,
         sell_groups=sell_groups,
         team_value_series=team_value_series,
+        estimated_vs_real=estimated_vs_real,
     )
     REPORT_PATH.write_text(report_html, encoding="utf-8")
+    data_json_path = export_web_data(
+        league_name=league_name,
+        manager_name=manager_name,
+        team_position=my_team.get("position", "-"),
+        team_money=team_money_val,
+        team_value=float(my_team.get("teamValue") or 0),
+        df_my_squad=df_my_squad,
+        df_rivals_top10=df_rivals_top10,
+        df_market_up=df_market_up,
+        df_market_down=df_market_down,
+        lineup=lineup,
+        buy_groups=buy_groups,
+        sell_groups=sell_groups,
+        team_value_series=team_value_series,
+        estimated_vs_real=estimated_vs_real,
+    )
 
     total_buys = sum(len(df_b) for _, df_b in buy_groups)
     total_sells = sum(len(df_s) for _, df_s in sell_groups)
     print(
         f"\n[OK] Informe generado en: {REPORT_PATH}\n"
+        f"[OK] Datos web exportados en: {data_json_path}\n"
         f"     Mi plantilla: {len(df_my_squad)} | Rivales abiertos: {len(df_rivals)} | "
         f"Mercado subida/bajada: {len(df_market_up)}/{len(df_market_down)}\n"
         f"     Propuestas comprar: {total_buys} en {len(buy_groups)} tramos de 10M EUR (clausula) | "
@@ -2874,12 +3307,15 @@ def main() -> int:
         flush=True,
     )
 
-    send_report_email(
-        report_html=report_html,
-        league_name=league_name,
-        team_value=float(my_team.get("teamValue") or 0),
-        lineup=lineup,
-    )
+    if "--no-email" in sys.argv:
+        print("[INFO] Envio de correo omitido (--no-email).", flush=True)
+    else:
+        send_report_email(
+            report_html=report_html,
+            league_name=league_name,
+            team_value=float(my_team.get("teamValue") or 0),
+            lineup=lineup,
+        )
     return 0
 
 

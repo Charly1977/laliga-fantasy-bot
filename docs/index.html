@@ -1,0 +1,1705 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LaLiga Fantasy · Dashboard</title>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-alt: #f8fafc;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --text-soft: #475569;
+      --navy: #0f172a;
+      --navy-card: #1e293b;
+      --accent: #ef4444;
+      --blue: #2563eb;
+      --green: #15803d;
+      --green-bg: #dcfce7;
+      --red: #b91c1c;
+      --red-bg: #fee2e2;
+      --amber: #92400e;
+      --amber-bg: #fef3c7;
+      --radius: 12px;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      line-height: 1.4;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Header */
+    .hero {
+      background: var(--navy);
+      color: #fff;
+      border-top: 4px solid var(--accent);
+      padding: 20px 24px 22px;
+    }
+    .container {
+      max-width: 1460px;
+      margin: 0 auto;
+    }
+    .hero-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .hero-kicker {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 1.2px;
+      text-transform: uppercase;
+      color: #fca5a5;
+    }
+    .hero h1 {
+      margin: 4px 0 4px;
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: -0.3px;
+    }
+    .hero-sub {
+      font-size: 13px;
+      color: #cbd5e1;
+    }
+    .hero-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      border: 1px solid rgba(255,255,255,0.18);
+      background: #1e293b;
+      color: #fff;
+      padding: 9px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, transform 0.1s;
+    }
+    .btn:hover:not(:disabled) {
+      background: #334155;
+      border-color: rgba(255,255,255,0.32);
+    }
+    .btn:disabled {
+      opacity: 0.6;
+      cursor: wait;
+    }
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+    }
+    .btn-primary:hover:not(:disabled) {
+      background: #dc2626;
+      border-color: #dc2626;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 18px;
+    }
+    .kpi-card {
+      background: var(--navy-card);
+      border: 1px solid rgba(255,255,255,0.06);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+    .kpi-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: #94a3b8;
+      font-weight: 700;
+    }
+    .kpi-value {
+      font-size: 19px;
+      font-weight: 800;
+      margin-top: 4px;
+      color: #fff;
+      white-space: nowrap;
+    }
+    .kpi-sub {
+      font-size: 11.5px;
+      color: #94a3b8;
+      margin-top: 2px;
+    }
+    .kpi-value.pos { color: #4ade80; }
+    .kpi-value.neg { color: #f87171; }
+
+    /* Sticky Tabs */
+    .tabs-bar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+      padding: 0 24px;
+    }
+    .tabs-inner {
+      display: flex;
+      gap: 4px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .tabs-inner::-webkit-scrollbar { display: none; }
+    .tab-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-soft);
+      font-size: 13px;
+      font-weight: 700;
+      padding: 13px 14px;
+      cursor: pointer;
+      border-bottom: 3px solid transparent;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: color 0.15s, border-color 0.15s;
+    }
+    .tab-btn:hover { color: var(--text); }
+    .tab-btn.active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+    }
+    .tab-count {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: #e2e8f0;
+      color: #334155;
+    }
+    .tab-btn.active .tab-count {
+      background: #fee2e2;
+      color: #b91c1c;
+    }
+
+    /* Main content */
+    main {
+      padding: 22px 24px 44px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 20px 22px;
+      margin-bottom: 20px;
+    }
+    .section-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 14px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    .section-head h2 {
+      margin: 0 0 4px;
+      font-size: 19px;
+      font-weight: 800;
+    }
+    .section-head p {
+      margin: 0;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    /* Controls / Filters */
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    .search-input {
+      padding: 8px 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 13px;
+      min-width: 220px;
+      outline: none;
+      background: #fff;
+    }
+    .search-input:focus {
+      border-color: var(--blue);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+    }
+    .select-input {
+      padding: 8px 10px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 13px;
+      background: #fff;
+      color: var(--text);
+      outline: none;
+    }
+    .chip-group {
+      display: inline-flex;
+      gap: 4px;
+      background: #f1f5f9;
+      padding: 3px;
+      border-radius: 8px;
+      flex-wrap: wrap;
+    }
+    .chip {
+      border: none;
+      background: transparent;
+      color: var(--text-soft);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 5px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .chip.active {
+      background: #fff;
+      color: var(--text);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.1);
+    }
+    .toggle-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-soft);
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      padding: 6px 11px;
+      border-radius: 8px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    /* Summary banners */
+    .banner {
+      padding: 11px 14px;
+      border-radius: 9px;
+      font-size: 12.5px;
+      margin-bottom: 14px;
+      display: flex;
+      gap: 18px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .banner-info { background: #f8fafc; border: 1px solid var(--border); color: #334155; }
+    .banner-green { background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; }
+    .banner-red { background: #fef2f2; border: 1px solid #fecaca; color: #7f1d1d; }
+
+    /* Tables */
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+    }
+    table.data-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+    table.data-table thead th {
+      background: #f8fafc;
+      color: #475569;
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.35px;
+      padding: 10px 8px;
+      border-bottom: 2px solid var(--border);
+      white-space: nowrap;
+      cursor: pointer;
+      user-select: none;
+    }
+    table.data-table thead th:hover {
+      background: #f1f5f9;
+      color: var(--text);
+    }
+    table.data-table thead th.no-sort { cursor: default; }
+    table.data-table thead th.no-sort:hover { background: #f8fafc; color: #475569; }
+    table.data-table tbody td {
+      padding: 9px 8px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+    table.data-table tbody tr:last-child td { border-bottom: none; }
+    table.data-table tbody tr:nth-child(even) { background: #f8fafc; }
+    table.data-table tbody tr:hover { background: #eff6ff; }
+    .ta-left { text-align: left; }
+    .ta-right { text-align: right; }
+    .ta-center { text-align: center; }
+    .nowrap { white-space: nowrap; }
+
+    .player-name { font-weight: 700; color: var(--text); }
+    .player-club { font-size: 11px; color: var(--text-muted); margin-top: 1px; }
+    .delta-main { font-weight: 700; font-size: 12px; }
+    .delta-pct { font-size: 10.5px; font-weight: 600; margin-top: 1px; }
+    .c-pos { color: var(--green); }
+    .c-neg { color: var(--red); }
+    .c-neu { color: var(--text-muted); }
+
+    /* Badges */
+    .badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .pos-POR { background: #fef3c7; color: #92400e; }
+    .pos-DEF { background: #dbeafe; color: #1e40af; }
+    .pos-MED { background: #dcfce7; color: #166534; }
+    .pos-DEL { background: #fee2e2; color: #991b1b; }
+    .pos-ENT { background: #f3e8ff; color: #6b21a8; }
+    .b-open { background: #dcfce7; color: #166534; }
+    .b-lock { background: #fef3c7; color: #92400e; }
+    .b-free { background: #f1f5f9; color: #475569; }
+    .b-liga { background: #e2e8f0; color: #334155; border-radius: 4px; }
+    .b-saldo { background: #dcfce7; color: #166534; border-radius: 4px; font-size: 10px; margin-left: 4px; }
+    .b-cap { background: #f59e0b; color: #fff; border-radius: 4px; font-size: 10px; margin-left: 5px; }
+    .b-injured { background: #fee2e2; color: #991b1b; border-radius: 4px; font-size: 10px; margin-left: 5px; }
+    .b-suspended { background: #ffedd5; color: #9a3412; border-radius: 4px; font-size: 10px; margin-left: 5px; }
+    .b-doubtful { background: #fef9c3; color: #854d0e; border-radius: 4px; font-size: 10px; margin-left: 5px; }
+    .prio-Alta { background: #fee2e2; color: #991b1b; }
+    .prio-Media { background: #fef3c7; color: #92400e; }
+    .prio-Vigilar { background: #e2e8f0; color: #334155; }
+
+    .bucket-title {
+      margin: 18px 0 8px;
+      font-size: 14px;
+      font-weight: 800;
+      color: #1e293b;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Football Pitch (Section 4) */
+    .pitch-wrap {
+      background: linear-gradient(180deg, #166534 0%, #15803d 50%, #166534 100%);
+      border-radius: 14px;
+      padding: 24px 16px;
+      margin-bottom: 20px;
+      position: relative;
+      border: 2px solid #14532d;
+      overflow: hidden;
+    }
+    .pitch-wrap::before {
+      content: "";
+      position: absolute;
+      left: 0; right: 0; top: 50%;
+      height: 1px;
+      background: rgba(255,255,255,0.25);
+    }
+    .pitch-wrap::after {
+      content: "";
+      position: absolute;
+      left: 50%; top: 50%;
+      width: 100px; height: 100px;
+      transform: translate(-50%, -50%);
+      border-radius: 50%;
+      border: 1px solid rgba(255,255,255,0.25);
+      pointer-events: none;
+    }
+    .pitch-row {
+      display: flex;
+      justify-content: center;
+      gap: 14px;
+      flex-wrap: wrap;
+      margin: 12px 0;
+      position: relative;
+      z-index: 2;
+    }
+    .pitch-player {
+      background: rgba(15, 23, 42, 0.88);
+      color: #fff;
+      border: 1px solid rgba(255,255,255,0.18);
+      border-radius: 10px;
+      padding: 9px 12px;
+      min-width: 142px;
+      max-width: 185px;
+      text-align: center;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+    }
+    .pitch-player.is-cap {
+      border: 2px solid #fbbf24;
+      background: rgba(30, 27, 15, 0.94);
+    }
+    .pitch-player .pp-name {
+      font-weight: 800;
+      font-size: 13px;
+      margin-top: 4px;
+    }
+    .pitch-player .pp-fix {
+      font-size: 10.5px;
+      color: #cbd5e1;
+      margin-top: 2px;
+    }
+    .pitch-player .pp-pts {
+      font-size: 13px;
+      font-weight: 800;
+      color: #4ade80;
+      margin-top: 5px;
+    }
+    .pitch-player.is-cap .pp-pts { color: #fbbf24; }
+
+    /* Interactive 30-day Chart */
+    .chart-kpis {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .chart-kpi {
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+    .chart-kpi.ck-green { background: #f0fdf4; border-color: #bbf7d0; }
+    .chart-kpi.ck-red { background: #fef2f2; border-color: #fecaca; }
+    .chart-kpi .ck-lbl { font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--text-muted); }
+    .chart-kpi .ck-val { font-size: 18px; font-weight: 800; margin-top: 3px; }
+    .chart-kpi .ck-sub { font-size: 11.5px; color: var(--text-muted); margin-top: 2px; }
+
+    .chart-box {
+      position: relative;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: #fff;
+      padding: 16px 12px 10px;
+      overflow-x: auto;
+    }
+    .chart-tooltip {
+      position: fixed;
+      pointer-events: none;
+      z-index: 999;
+      background: rgba(15, 23, 42, 0.96);
+      color: #fff;
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      box-shadow: 0 8px 24px rgba(15,23,42,0.3);
+      display: none;
+      min-width: 210px;
+    }
+    .svg-bar { transition: opacity 0.12s; cursor: pointer; }
+    .svg-bar:hover { opacity: 1 !important; stroke: #0f172a; stroke-width: 1.5; }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: var(--navy);
+      color: #fff;
+      padding: 11px 16px;
+      border-radius: 9px;
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.22);
+      display: none;
+      z-index: 1000;
+    }
+    .toast.err { background: #991b1b; }
+
+    .empty-box {
+      padding: 20px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      color: var(--text-muted);
+      font-size: 13px;
+      text-align: center;
+    }
+
+    @media (max-width: 1024px) {
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .chart-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 640px) {
+      .hero, main, .tabs-bar { padding-left: 14px; padding-right: 14px; }
+      .kpi-grid, .chart-kpis { grid-template-columns: 1fr; }
+      .search-input { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <header class="hero">
+    <div class="container">
+      <div class="hero-top">
+        <div>
+          <div class="hero-kicker">Dashboard Interactivo · LaLiga Fantasy</div>
+          <h1 id="leagueTitle">Cargando datos...</h1>
+          <div class="hero-sub" id="heroSub">Conectando con el último informe generado</div>
+        </div>
+        <div class="hero-actions">
+          <button id="refreshBtn" class="btn btn-primary" style="display:none;" onclick="triggerRefresh()">
+            <span id="refreshIcon">&#x21bb;</span> <span id="refreshLabel">Actualizar ahora</span>
+          </button>
+        </div>
+      </div>
+      <div class="kpi-grid" id="heroKpis"></div>
+    </div>
+  </header>
+
+  <nav class="tabs-bar">
+    <div class="container tabs-inner" id="tabsBar"></div>
+  </nav>
+
+  <main class="container" id="appRoot">
+    <div class="card"><div class="empty-box">Cargando información de LaLiga Fantasy...</div></div>
+  </main>
+
+  <div id="chartTooltip" class="chart-tooltip"></div>
+  <div id="toast" class="toast"></div>
+
+  <!-- Fallback para apertura directa sin servidor (file://) -->
+  <script src="data.js"></script>
+  <script>
+    let DATA = null;
+    let activeTab = "squad";
+
+    const state = {
+      squad: { q: "", pos: "ALL", sortBy: "subida_1d", sortDir: -1 },
+      rivals: { q: "", onlyBudget: false, sortBy: "subida_1d", sortDir: -1 },
+      market: { mode: "up", origin: "ALL", q: "", sortBy: "subida_1d", sortDir: -1 },
+      buy: { q: "", pos: "ALL", origin: "ALL", onlyBudget: false, bucket: "ALL" },
+      sell: { q: "", prio: "ALL" },
+      chart: { showTable: false },
+      estreal: { q: "", role: "ALL", pos: "ALL" },
+    };
+
+    const TABS = [
+      { id: "squad", label: "1. Mi plantilla" },
+      { id: "rivals", label: "2. Top 10 rivales" },
+      { id: "market", label: "3. Mercado" },
+      { id: "lineup", label: "4. Alineación" },
+      { id: "buy", label: "5. Comprar" },
+      { id: "sell", label: "6. Vender" },
+      { id: "chart", label: "7. Valor 30d" },
+      { id: "estreal", label: "8. Est. vs Real" },
+    ];
+
+    function esc(s) {
+      return String(s ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function fmtEur(v, signed = false) {
+      if (v === null || v === undefined || Number.isNaN(Number(v))) return "N/D";
+      const n = Math.round(Number(v));
+      const absStr = Math.abs(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+      if (n < 0) return `-${absStr} €`;
+      if (signed && n > 0) return `+${absStr} €`;
+      return `${absStr} €`;
+    }
+
+    function fmtPct(v) {
+      if (v === null || v === undefined || Number.isNaN(Number(v))) return "";
+      const n = Number(v);
+      const sign = n > 0 ? "+" : "";
+      return `${sign}${n.toFixed(2).replace(".", ",")}%`;
+    }
+
+    function fmtPts(v) {
+      if (v === null || v === undefined || Number.isNaN(Number(v))) return "0,00";
+      return Number(v).toFixed(2).replace(".", ",");
+    }
+
+    function fmtM(v) {
+      return (Number(v) / 1e6).toFixed(1).replace(".", ",") + "M";
+    }
+
+    function deltaClass(v, invert = false) {
+      if (v === null || v === undefined || Number.isNaN(Number(v))) return "c-neu";
+      const eff = invert ? -Number(v) : Number(v);
+      if (eff > 0.0001) return "c-pos";
+      if (eff < -0.0001) return "c-neg";
+      return "c-neu";
+    }
+
+    function renderDeltaCell(diffVal, pctVal, invert = false) {
+      if (diffVal === null || diffVal === undefined || Number.isNaN(Number(diffVal))) {
+        return `<td class="ta-right nowrap c-neu">N/D</td>`;
+      }
+      const cls = deltaClass(diffVal, invert);
+      const pctHtml = (pctVal !== null && pctVal !== undefined && !Number.isNaN(Number(pctVal)))
+        ? `<div class="delta-pct ${cls}">${fmtPct(pctVal)}</div>`
+        : "";
+      return `<td class="ta-right nowrap"><div class="delta-main ${cls}">${fmtEur(diffVal, true)}</div>${pctHtml}</td>`;
+    }
+
+    function posBadge(pos) {
+      return `<span class="badge pos-${esc(pos)}">${esc(pos)}</span>`;
+    }
+
+    function statusBadge(st) {
+      const s = String(st || "ok").toLowerCase();
+      if (s === "injured") return `<span class="badge b-injured">Lesionado</span>`;
+      if (s === "suspended") return `<span class="badge b-suspended">Sancionado</span>`;
+      if (s === "doubtful") return `<span class="badge b-doubtful">Duda</span>`;
+      if (s === "out_of_league") return `<span class="badge b-injured">Fuera</span>`;
+      return "";
+    }
+
+    function clauseBadge(label, isOpen, isFree) {
+      if (isFree) return `<span class="badge b-free">Libre</span>`;
+      if (isOpen) return `<span class="badge b-open">Abierta</span>`;
+      return `<span class="badge b-lock">${esc(label || "N/D")}</span>`;
+    }
+
+    function playerCell(r, extraBadge = "") {
+      return `<td>
+        <div class="player-name">${esc(r.jugador)}${extraBadge}${statusBadge(r.estado)}</div>
+        ${r.club ? `<div class="player-club">${esc(r.club)}</div>` : ""}
+      </td>`;
+    }
+
+    function sortRows(rows, key, dir) {
+      return [...rows].sort((a, b) => {
+        const av = a[key], bv = b[key];
+        if (av == null && bv == null) return 0;
+        if (av == null) return 1;
+        if (bv == null) return -1;
+        if (typeof av === "string" && typeof bv === "string") {
+          return av.localeCompare(bv, "es") * dir;
+        }
+        return (Number(av) - Number(bv)) * dir;
+      });
+    }
+
+    function thSort(section, key, label, align = "ta-right") {
+      const st = state[section];
+      const arrow = st.sortBy === key ? (st.sortDir > 0 ? " ▲" : " ▼") : "";
+      return `<th class="${align}" onclick="toggleSort('${section}','${key}')">${esc(label)}${arrow}</th>`;
+    }
+
+    function toggleSort(section, key) {
+      const st = state[section];
+      if (st.sortBy === key) st.sortDir *= -1;
+      else { st.sortBy = key; st.sortDir = -1; }
+      render();
+    }
+
+    function showToast(msg, isErr = false) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.className = "toast" + (isErr ? " err" : "");
+      el.style.display = "block";
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => { el.style.display = "none"; }, 4000);
+    }
+
+    function renderHero() {
+      const m = DATA.meta || {};
+      const lu = DATA.lineup || {};
+      const s30 = DATA.team_value_30d || [];
+      let d30 = 0, p30 = 0;
+      if (s30.length >= 2) {
+        d30 = s30[s30.length - 1].value - s30[0].value;
+        p30 = s30[0].value > 0 ? (d30 / s30[0].value * 100) : 0;
+      }
+
+      document.title = `${m.league_name || "LaLiga Fantasy"} · Dashboard`;
+      document.getElementById("leagueTitle").textContent = m.league_name || "LaLiga Fantasy";
+      document.getElementById("heroSub").innerHTML =
+        `Mánager: <strong style="color:#fff">${esc(m.manager_name)}</strong> · Actualizado el <strong style="color:#fff">${esc(m.generated_at)}</strong>`;
+
+      document.getElementById("heroKpis").innerHTML = `
+        <div class="kpi-card">
+          <div class="kpi-label">Posición</div>
+          <div class="kpi-value">#${esc(m.team_position)}</div>
+          <div class="kpi-sub">${(DATA.my_squad || []).length} jugadores en plantilla</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Saldo disponible</div>
+          <div class="kpi-value pos">${fmtEur(m.team_money)}</div>
+          <div class="kpi-sub">Disponible para clausulazos / mercado</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Valor de equipo</div>
+          <div class="kpi-value">${fmtEur(m.team_value)}</div>
+          <div class="kpi-sub">Valor de mercado actual</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Proyección ${m.target_week ? "J" + m.target_week : "próxima J"}</div>
+          <div class="kpi-value">${fmtPts(lu.total_expected)} pts</div>
+          <div class="kpi-sub">Formación ${esc(lu.formation || "-")} · Cap: ${esc((lu.captain || {}).jugador || "-")}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Evolución 30 días</div>
+          <div class="kpi-value ${d30 >= 0 ? "pos" : "neg"}">${fmtEur(d30, true)}</div>
+          <div class="kpi-sub">${fmtPct(p30)} en los últimos ${s30.length} días</div>
+        </div>
+      `;
+    }
+
+    function tabCount(id) {
+      if (!DATA) return "";
+      if (id === "squad") return (DATA.my_squad || []).length;
+      if (id === "rivals") return (DATA.rivals_top10 || []).length;
+      if (id === "market") return (DATA.market_up || []).length + (DATA.market_down || []).length;
+      if (id === "lineup") return (DATA.lineup && DATA.lineup.formation) || "11";
+      if (id === "buy") return (DATA.buy_proposals || []).reduce((a, g) => a + g.rows.length, 0);
+      if (id === "sell") return (DATA.sell_proposals || []).reduce((a, g) => a + g.rows.length, 0);
+      if (id === "chart") return (DATA.team_value_30d || []).length + "d";
+      if (id === "estreal") {
+        const er = DATA.estimated_vs_real || {};
+        return er.prev_week ? "J" + er.prev_week : ((er.rows || []).length || "");
+      }
+      return "";
+    }
+
+    function renderTabs() {
+      document.getElementById("tabsBar").innerHTML = TABS.map(t => `
+        <button class="tab-btn ${activeTab === t.id ? "active" : ""}" onclick="setTab('${t.id}')">
+          ${esc(t.label)} <span class="tab-count">${esc(tabCount(t.id))}</span>
+        </button>
+      `).join("");
+    }
+
+    function setTab(id) {
+      activeTab = id;
+      renderTabs();
+      render();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    /* --- 1. MI PLANTILLA --- */
+    function renderSquadTab() {
+      const st = state.squad;
+      const all = DATA.my_squad || [];
+      const filtered = sortRows(
+        all.filter(r => {
+          if (st.pos !== "ALL" && r.posicion !== st.pos) return false;
+          if (st.q && !(r.jugador + " " + r.club).toLowerCase().includes(st.q.toLowerCase())) return false;
+          return true;
+        }),
+        st.sortBy,
+        st.sortDir
+      );
+
+      const totBuy = filtered.reduce((a, r) => a + (Number(r.precio_compra) || 0), 0);
+      const totCur = filtered.reduce((a, r) => a + (Number(r.precio_actual) || 0), 0);
+      const totDiff = totCur - totBuy;
+      const totPct = totBuy > 0 ? (totDiff / totBuy * 100) : 0;
+      const tot1d = filtered.reduce((a, r) => a + (Number(r.subida_1d) || 0), 0);
+
+      const positions = ["ALL", "POR", "DEF", "MED", "DEL", "ENT"];
+
+      const rowsHtml = filtered.map(r => `
+        <tr>
+          ${playerCell(r)}
+          <td class="ta-center">${posBadge(r.posicion)}</td>
+          <td class="ta-right nowrap">${fmtEur(r.precio_compra)}</td>
+          <td class="ta-center nowrap" style="font-weight:700">${r.dias_comprado != null ? r.dias_comprado + "d" : "N/D"}</td>
+          <td class="ta-right nowrap" style="font-weight:700">${fmtEur(r.precio_actual)}</td>
+          ${renderDeltaCell(r.dif_compra, r.pct_compra)}
+          ${renderDeltaCell(r.rent_diaria, r.pct_rent_diaria)}
+          <td class="ta-right nowrap c-neu">${fmtEur(r.precio_ayer)}</td>
+          ${renderDeltaCell(r.subida_1d, r.pct_1d)}
+          <td class="ta-right nowrap c-neu">${fmtEur(r.media_7d)}</td>
+          ${renderDeltaCell(r.subida_7d, r.pct_7d)}
+          ${renderDeltaCell(r.dif_compra_7d, r.pct_compra_7d)}
+          <td class="ta-right nowrap">${fmtEur(r.clausula)}</td>
+          ${renderDeltaCell(r.dif_clausula_compra, r.pct_clausula_compra)}
+          <td class="ta-center nowrap">${clauseBadge(r.dias_clausula, r.clausula_abierta, false)}</td>
+        </tr>
+      `).join("");
+
+      return `
+        <div class="card">
+          <div class="section-head">
+            <div>
+              <h2>1. Mi plantilla</h2>
+              <p>Pulsa cualquier cabecera para ordenar. Incluye precio de compra, días en plantilla, rentabilidad diaria y cláusula.</p>
+            </div>
+          </div>
+          <div class="controls">
+            <input class="search-input" type="search" placeholder="Buscar jugador o club..." value="${esc(st.q)}"
+              oninput="state.squad.q=this.value; render();" />
+            <div class="chip-group">
+              ${positions.map(p => `<button class="chip ${st.pos===p?'active':''}" onclick="state.squad.pos='${p}'; render();">${p==='ALL'?'Todas':p}</button>`).join("")}
+            </div>
+          </div>
+          <div class="banner banner-info">
+            <span><strong>Jugadores mostrados:</strong> ${filtered.length}</span>
+            <span><strong>Invertido:</strong> ${fmtEur(totBuy)}</span>
+            <span><strong>Valor actual:</strong> ${fmtEur(totCur)}</span>
+            <span><strong>Balance vs. compra:</strong> <strong class="${deltaClass(totDiff)}">${fmtEur(totDiff, true)} (${fmtPct(totPct)})</strong></span>
+            <span><strong>Variación hoy:</strong> <strong class="${deltaClass(tot1d)}">${fmtEur(tot1d, true)}</strong></span>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr>
+                ${thSort("squad","jugador","Jugador","ta-left")}
+                ${thSort("squad","posicion","Pos.","ta-center")}
+                ${thSort("squad","precio_compra","Precio compra")}
+                ${thSort("squad","dias_comprado","Días","ta-center")}
+                ${thSort("squad","precio_actual","Precio actual")}
+                ${thSort("squad","dif_compra","Dif. compra")}
+                ${thSort("squad","rent_diaria","Rent./día")}
+                ${thSort("squad","precio_ayer","Día ant.")}
+                ${thSort("squad","subida_1d","Dif. 1d")}
+                ${thSort("squad","media_7d","Media 7d")}
+                ${thSort("squad","subida_7d","Dif. vs 7d")}
+                ${thSort("squad","dif_compra_7d","7d vs compra")}
+                ${thSort("squad","clausula","Cláusula")}
+                ${thSort("squad","dif_clausula_compra","Cláus. vs compra")}
+                <th class="ta-center no-sort">Días cláus.</th>
+              </tr></thead>
+              <tbody>${rowsHtml || `<tr><td colspan="15" class="empty-box">No hay jugadores que coincidan con el filtro.</td></tr>`}</tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    /* --- 2. TOP 10 RIVALES --- */
+    function renderRivalsTab() {
+      const st = state.rivals;
+      const money = Number((DATA.meta || {}).team_money || 0);
+      const filtered = sortRows(
+        (DATA.rivals_top10 || []).filter(r => {
+          if (st.onlyBudget && Number(r.clausula) > money) return false;
+          if (st.q && !(r.jugador + " " + r.club + " " + r.manager).toLowerCase().includes(st.q.toLowerCase())) return false;
+          return true;
+        }),
+        st.sortBy,
+        st.sortDir
+      );
+
+      const rowsHtml = filtered.map(r => {
+        const inBudget = Number(r.clausula) <= money;
+        return `
+          <tr>
+            ${playerCell(r)}
+            <td class="ta-center">${posBadge(r.posicion)}</td>
+            <td class="nowrap">${esc(r.manager)}</td>
+            <td class="ta-right nowrap" style="font-weight:700">${fmtEur(r.precio_actual)}</td>
+            ${renderDeltaCell(r.subida_1d, r.pct_1d)}
+            <td class="ta-right nowrap c-neu">${fmtEur(r.media_7d)}</td>
+            ${renderDeltaCell(r.subida_7d, r.pct_7d)}
+            <td class="ta-right nowrap" style="font-weight:700">${fmtEur(r.clausula)}${inBudget ? `<span class="badge b-saldo">En saldo</span>` : ""}</td>
+            ${renderDeltaCell(r.dif_clausula_actual, r.pct_clausula_actual, true)}
+            <td class="ta-center nowrap">${clauseBadge(r.dias_clausula, r.clausula_abierta, false)}</td>
+          </tr>
+        `;
+      }).join("");
+
+      return `
+        <div class="card">
+          <div class="section-head">
+            <div>
+              <h2>2. Top 10 jugadores de otros entrenadores</h2>
+              <p>Filtrado estrictamente a jugadores rivales con cláusula ABIERTA y sin blindaje.</p>
+            </div>
+          </div>
+          <div class="controls">
+            <input class="search-input" type="search" placeholder="Buscar jugador, club o mánager..." value="${esc(st.q)}"
+              oninput="state.rivals.q=this.value; render();" />
+            <label class="toggle-label">
+              <input type="checkbox" ${st.onlyBudget ? "checked" : ""} onchange="state.rivals.onlyBudget=this.checked; render();" />
+              Solo cláusula en saldo (${fmtEur(money)})
+            </label>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr>
+                ${thSort("rivals","jugador","Jugador","ta-left")}
+                ${thSort("rivals","posicion","Pos.","ta-center")}
+                ${thSort("rivals","manager","Mánager","ta-left")}
+                ${thSort("rivals","precio_actual","Precio actual")}
+                ${thSort("rivals","subida_1d","Subida 1d")}
+                ${thSort("rivals","media_7d","Media 7d")}
+                ${thSort("rivals","subida_7d","Subida vs 7d")}
+                ${thSort("rivals","clausula","Cláusula")}
+                ${thSort("rivals","dif_clausula_actual","Cláus. vs actual")}
+                <th class="ta-center no-sort">Días cláus.</th>
+              </tr></thead>
+              <tbody>${rowsHtml || `<tr><td colspan="10" class="empty-box">No hay jugadores que coincidan con el filtro.</td></tr>`}</tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    /* --- 3. MERCADO --- */
+    function renderMarketTab() {
+      const st = state.market;
+      const up = DATA.market_up || [];
+      const down = DATA.market_down || [];
+      let base = st.mode === "up" ? up : (st.mode === "down" ? down : [...up, ...down]);
+
+      const filtered = sortRows(
+        base.filter(r => {
+          if (st.origin === "LIGA" && r.manager !== "LIGA") return false;
+          if (st.origin === "RIVALS" && r.manager === "LIGA") return false;
+          if (st.q && !(r.jugador + " " + r.club + " " + r.manager).toLowerCase().includes(st.q.toLowerCase())) return false;
+          return true;
+        }),
+        st.sortBy,
+        st.sortDir
+      );
+
+      const rowsHtml = filtered.map(r => `
+        <tr>
+          ${playerCell(r)}
+          <td class="ta-center">${posBadge(r.posicion)}</td>
+          <td class="nowrap">${r.manager === "LIGA" ? `<span class="badge b-liga">LIGA</span>` : esc(r.manager)}</td>
+          <td class="ta-right nowrap" style="font-weight:700">${fmtEur(r.precio_actual)}</td>
+          <td class="ta-right nowrap c-neu">${fmtEur(r.precio_ayer)}</td>
+          ${renderDeltaCell(r.subida_1d, r.pct_1d)}
+          <td class="ta-right nowrap c-neu">${fmtEur(r.media_7d)}</td>
+          ${renderDeltaCell(r.subida_7d, r.pct_7d)}
+          <td class="ta-right nowrap" style="font-weight:700">${fmtEur(r.clausula)}</td>
+          <td class="ta-center nowrap">${clauseBadge(r.dias_clausula, r.clausula_abierta, r.es_libre)}</td>
+        </tr>
+      `).join("");
+
+      return `
+        <div class="card">
+          <div class="section-head">
+            <div>
+              <h2>3. Jugadores en el mercado</h2>
+              <p>Solo jugadores fichables hoy (cláusula ABIERTA o LIBRE de la LIGA).</p>
+            </div>
+          </div>
+          <div class="controls">
+            <div class="chip-group">
+              <button class="chip ${st.mode==='up'?'active':''}" onclick="state.market.mode='up'; state.market.sortBy='subida_1d'; state.market.sortDir=-1; render();">Subida hoy (${up.length})</button>
+              <button class="chip ${st.mode==='down'?'active':''}" onclick="state.market.mode='down'; state.market.sortBy='subida_1d'; state.market.sortDir=1; render();">Bajada hoy (${down.length})</button>
+              <button class="chip ${st.mode==='all'?'active':''}" onclick="state.market.mode='all'; render();">Todos (${up.length + down.length})</button>
+            </div>
+            <div class="chip-group">
+              <button class="chip ${st.origin==='ALL'?'active':''}" onclick="state.market.origin='ALL'; render();">Todos</button>
+              <button class="chip ${st.origin==='LIGA'?'active':''}" onclick="state.market.origin='LIGA'; render();">Solo LIGA</button>
+              <button class="chip ${st.origin==='RIVALS'?'active':''}" onclick="state.market.origin='RIVALS'; render();">Solo Rivales</button>
+            </div>
+            <input class="search-input" type="search" placeholder="Buscar jugador, club o mánager..." value="${esc(st.q)}"
+              oninput="state.market.q=this.value; render();" />
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr>
+                ${thSort("market","jugador","Jugador","ta-left")}
+                ${thSort("market","posicion","Pos.","ta-center")}
+                ${thSort("market","manager","Mánager","ta-left")}
+                ${thSort("market","precio_actual","Precio actual")}
+                ${thSort("market","precio_ayer","Día ant.")}
+                ${thSort("market","subida_1d","Dif. 1d")}
+                ${thSort("market","media_7d","Media 7d")}
+                ${thSort("market","subida_7d","Dif. vs 7d")}
+                ${thSort("market","clausula","Cláusula")}
+                <th class="ta-center no-sort">Días cláus.</th>
+              </tr></thead>
+              <tbody>${rowsHtml || `<tr><td colspan="10" class="empty-box">No hay jugadores en el mercado con este filtro.</td></tr>`}</tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    /* --- 4. ALINEACION RECOMENDADA --- */
+    function renderLineupTab() {
+      const lu = DATA.lineup || {};
+      const starters = lu.starters || [];
+      const bench = lu.bench || [];
+      const capId = (lu.captain || {}).id;
+      const coach = lu.coach;
+      const discarded = lu.discarded || [];
+
+      const byPos = { DEL: [], MED: [], DEF: [], POR: [] };
+      starters.forEach(p => { if (byPos[p.posicion]) byPos[p.posicion].push(p); });
+
+      const renderPitchRow = (list) => list.length ? `
+        <div class="pitch-row">
+          ${list.map(p => {
+            const isCap = p.id === capId;
+            const pts = Number(p.puntos_esperados) * (isCap ? 2 : 1);
+            return `
+              <div class="pitch-player ${isCap ? "is-cap" : ""}">
+                <div>${posBadge(p.posicion)}${isCap ? `<span class="badge b-cap">CAP x2</span>` : ""}</div>
+                <div class="pp-name">${esc(p.jugador)}</div>
+                <div class="pp-fix">${esc(p.fixture_label || p.club || "")}</div>
+                <div class="pp-pts">${fmtPts(pts)} pts</div>
+              </div>
+            `;
+          }).join("")}
+        </div>
+      ` : "";
+
+      const starterRows = starters.map(p => {
+        const isCap = p.id === capId;
+        const pts = Number(p.puntos_esperados) * (isCap ? 2 : 1);
+        const minStr = p.min_recientes != null ? `${Math.round(p.min_recientes)}'` : "—";
+        return `
+          <tr ${isCap ? 'style="background:#fffbeb"' : ""}>
+            ${playerCell(p, isCap ? `<span class="badge b-cap">CAPITÁN x2</span>` : "")}
+            <td class="ta-center">${posBadge(p.posicion)}</td>
+            <td class="nowrap">${esc(p.fixture_label || "N/D")}</td>
+            <td class="ta-right">${fmtPts(p.media_puntos)}</td>
+            <td class="ta-right">${fmtPts(p.forma_reciente)}</td>
+            <td class="ta-right nowrap">${minStr}</td>
+            <td class="ta-right nowrap" style="font-weight:800">${fmtPts(pts)} pts${isCap ? " (x2)" : ""}</td>
+          </tr>
+        `;
+      }).join("");
+
+      const benchRows = bench.map((p, i) => `
+        <tr>
+          <td class="ta-center" style="font-weight:800">#${i + 1}</td>
+          ${playerCell(p)}
+          <td class="ta-center">${posBadge(p.posicion)}</td>
+          <td class="nowrap">${esc(p.fixture_label || "N/D")}</td>
+          <td class="ta-right">${fmtPts(p.media_puntos)}</td>
+          <td class="ta-right">${fmtPts(p.forma_reciente)}</td>
+          <td class="ta-right nowrap">${p.min_recientes != null ? Math.round(p.min_recientes) + "'" : "—"}</td>
+          <td class="ta-right nowrap" style="font-weight:700">${fmtPts(p.puntos_esperados)} pts</td>
+        </tr>
+      `).join("");
+
+      return `
+        <div class="card">
+          <div class="section-head">
+            <div>
+              <h2>4. Alineación recomendada (Liga Premium${lu.target_week ? " · Jornada " + lu.target_week : ""})</h2>
+              <p>Formación óptima <strong>${esc(lu.formation)}</strong> · Capitán <strong>${esc((lu.captain || {}).jugador)}</strong> (x2) · Proyección total <strong>${fmtPts(lu.total_expected)} pts</strong>.</p>
+            </div>
+          </div>
+
+          <div class="pitch-wrap">
+            ${renderPitchRow(byPos.DEL)}
+            ${renderPitchRow(byPos.MED)}
+            ${renderPitchRow(byPos.DEF)}
+            ${renderPitchRow(byPos.POR)}
+          </div>
+
+          ${coach ? `
+            <div class="banner" style="background:#faf5ff;border:1px solid #e9d5ff;color:#3b0764;">
+              <span>${posBadge("ENT")} <strong>Entrenador recomendado: ${esc(coach.jugador)}</strong></span>
+              <span>${esc(coach.fixture_label || "")}</span>
+              <span>Media: ${fmtPts(coach.media_puntos)} · Forma 5J: ${fmtPts(coach.forma_reciente)} · <strong>${fmtPts(coach.puntos_esperados)} pts</strong></span>
+              ${(lu.backup_coaches || []).length ? `<span style="color:#6b21a8">Alternativa: ${(lu.backup_coaches || []).map(c => esc(c.jugador) + " (" + fmtPts(c.puntos_esperados) + " pts)").join(", ")}</span>` : ""}
+            </div>
+          ` : ""}
+
+          ${discarded.length ? `
+            <div class="banner banner-red">
+              <span><strong>Descartados (lesión/sanción):</strong> ${discarded.map(p => `${esc(p.jugador)} (${esc(p.posicion)})${statusBadge(p.estado)}`).join(", ")}</span>
+            </div>
+          ` : ""}
+
+          <h3 class="bucket-title">Detalle del 11 titular</h3>
+          <div class="table-wrap" style="margin-bottom:20px;">
+            <table class="data-table">
+              <thead><tr>
+                <th class="ta-left no-sort">Jugador</th>
+                <th class="ta-center no-sort">Pos.</th>
+                <th class="ta-left no-sort">Próximo partido</th>
+                <th class="ta-right no-sort">Media temp.</th>
+                <th class="ta-right no-sort">Forma pond. (5J)</th>
+                <th class="ta-right no-sort">Min. rec.</th>
+                <th class="ta-right no-sort">Proyección</th>
+              </tr></thead>
+              <tbody>${starterRows}</tbody>
+            </table>
+          </div>
+
+          <h3 class="bucket-title">Banquillo recomendado (por prioridad, máx. 1 por posición)</h3>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr>
+                <th class="ta-center no-sort">Prioridad</th>
+                <th class="ta-left no-sort">Jugador</th>
+                <th class="ta-center no-sort">Pos.</th>
+                <th class="ta-left no-sort">Próximo partido</th>
+                <th class="ta-right no-sort">Media temp.</th>
+                <th class="ta-right no-sort">Forma pond. (5J)</th>
+                <th class="ta-right no-sort">Min. rec.</th>
+                <th class="ta-right no-sort">Proyección</th>
+              </tr></thead>
+              <tbody>${benchRows || `<tr><td colspan="8" class="empty-box">Sin reservas adicionales.</td></tr>`}</tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    /* --- 5. PROPUESTAS COMPRAR --- */
+    function renderBuyTab() {
+      const st = state.buy;
+      const groups = DATA.buy_proposals || [];
+      const money = Number((DATA.meta || {}).team_money || 0);
+      const bucketNames = groups.map(g => g.bucket);
+
+      const blocks = groups
+        .filter(g => st.bucket === "ALL" || g.bucket === st.bucket)
+        .map(g => {
+          const rows = g.rows.filter(r => {
+            if (st.pos !== "ALL" && r.posicion !== st.pos) return false;
+            if (st.origin === "LIGA" && r.origen !== "LIGA") return false;
+            if (st.origin === "RIVALS" && r.origen === "LIGA") return false;
+            if (st.onlyBudget && !r.en_saldo) return false;
+            if (st.q && !(r.jugador + " " + r.club + " " + r.origen + " " + r.motivo).toLowerCase().includes(st.q.toLowerCase())) return false;
+            return true;
+          });
+          if (!rows.length) return "";
+          return `
+            <h3 class="bucket-title">Tramo de cláusula: ${esc(g.bucket)} <span class="tab-count">${rows.length}</span></h3>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead><tr>
+                  <th class="ta-left no-sort">Jugador</th>
+                  <th class="ta-center no-sort">Pos.</th>
+                  <th class="ta-left no-sort">Origen</th>
+                  <th class="ta-right no-sort">Precio actual</th>
+                  <th class="ta-right no-sort">Dif. 1d</th>
+                  <th class="ta-right no-sort">Media 7d</th>
+                  <th class="ta-right no-sort">Dif. vs 7d</th>
+                  <th class="ta-right no-sort">Cláusula</th>
+                  <th class="ta-right no-sort">Cláus. vs actual</th>
+                  <th class="ta-center no-sort">Días cláus.</th>
+                  <th class="ta-right no-sort">Proy.</th>
+                  <th class="ta-left no-sort">Motivo</th>
+                </tr></thead>
+                <tbody>
+                  ${rows.map(r => `
+                    <tr>
+                      ${playerCell(r)}
+                      <td class="ta-center">${posBadge(r.posicion)}</td>
+                      <td class="nowrap">${r.origen === "LIGA" ? `<span class="badge b-liga">LIGA</span>` : esc(r.origen)}</td>
+                      <td class="ta-right nowrap" style="font-weight:700">${fmtEur(r.precio_actual)}</td>
+                      ${renderDeltaCell(r.subida_1d, r.pct_1d)}
+                      <td class="ta-right nowrap c-neu">${fmtEur(r.media_7d)}</td>
+                      ${renderDeltaCell(r.subida_7d, r.pct_7d)}
+                      <td class="ta-right nowrap" style="font-weight:700">${fmtEur(r.coste_fichaje)}${r.en_saldo ? `<span class="badge b-saldo">En saldo</span>` : ""}</td>
+                      ${renderDeltaCell(r.dif_clausula_actual, r.pct_clausula_actual, true)}
+                      <td class="ta-center nowrap">${clauseBadge(r.dias_clausula, r.clausula_abierta, r.es_libre)}</td>
+                      <td class="ta-right nowrap" style="font-weight:800">${fmtPts(r.puntos_esperados)} pts</td>
+                      <td style="font-size:12px;color:#475569">${esc(r.motivo)}</td>
+                    </tr>
+                  `).join("")}
+                </tbody>
+              </table>
+            </div>
+          `;
+        })
+        .filter(Boolean)
+        .join("");
+
+      return `
+        <div class="card">
+          <div class="section-head">
+            <div>
+              <h2>5. Propuestas comprar</h2>
+              <p>Solo jugadores fichables hoy (cláusula ABIERTA sin blindaje o libres de la LIGA), agrupados en tramos de 10.000.000 € de cláusula.</p>
+            </div>
+          </div>
+          <div class="banner banner-green">
+            <span><strong>Tu saldo disponible:</strong> ${fmtEur(money)}</span>
+            <span>Los jugadores dentro de tu saldo llevan la etiqueta <span class="badge b-saldo">En saldo</span></span>
+          </div>
+          <div class="controls">
+            <input class="search-input" type="search" placeholder="Buscar jugador, club o motivo..." value="${esc(st.q)}"
+              oninput="state.buy.q=this.value; render();" />
+            <div class="chip-group">
+              ${["ALL","POR","DEF","MED","DEL"].map(p => `<button class="chip ${st.pos===p?'active':''}" onclick="state.buy.pos='${p}'; render();">${p==='ALL'?'Todas':p}</button>`).join("")}
+            </div>
+            <div class="chip-group">
+              <button class="chip ${st.origin==='ALL'?'active':''}" onclick="state.buy.origin='ALL'; render();">Todos</button>
+              <button class="chip ${st.origin==='LIGA'?'active':''}" onclick="state.buy.origin='LIGA'; render();">LIGA</button>
+              <button class="chip ${st.origin==='RIVALS'?'active':''}" onclick="state.buy.origin='RIVALS'; render();">Rivales</button>
+            </div>
+            <select class="select-input" onchange="state.buy.bucket=this.value; render();">
+              <option value="ALL" ${st.bucket==='ALL'?'selected':''}>Todos los tramos</option>
+              ${bucketNames.map(b => `<option value="${esc(b)}" ${st.bucket===b?'selected':''}>${esc(b)}</option>`).join("")}
+            </select>
+            <label class="toggle-label">
+              <input type="checkbox" ${st.onlyBudget ? "checked" : ""} onchange="state.buy.onlyBudget=this.checked; render();" />
+              Solo en saldo
+            </label>
+          </div>
+          ${blocks || `<div class="empty-box">No hay propuestas de compra con los filtros actuales.</div>`}
+        </div>
+      `;
+    }
+
+    /* --- 6. PROPUESTAS VENDER --- */
+    function renderSellTab() {
+      const st = state.sell;
+      const groups = DATA.sell_proposals || [];
+      let totalCash = 0;
+
+      const blocks = groups.map(g => {
+        const rows = g.rows.filter(r => {
+          if (st.prio !== "ALL" && r.prioridad !== st.prio) return false;
+          if (st.q && !(r.jugador + " " + r.club + " " + r.motivo).toLowerCase().includes(st.q.toLowerCase())) return false;
+          return true;
+        });
+        rows.forEach(r => { if (r.prioridad === "Alta" || r.prioridad === "Media") totalCash += Number(r.precio_actual || 0); });
+        if (!rows.length) return "";
+
+        return `
+          <h3 class="bucket-title">Tramo de valor: ${esc(g.bucket)} <span class="tab-count">${rows.length}</span></h3>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr>
+                <th class="ta-left no-sort">Jugador</th>
+                <th class="ta-center no-sort">Pos.</th>
+                <th class="ta-right no-sort">Precio compra</th>
+                <th class="ta-right no-sort">Precio actual</th>
+                <th class="ta-right no-sort">Dif. compra</th>
+                <th class="ta-right no-sort">Cláusula</th>
+                <th class="ta-right no-sort">Cláus. vs compra</th>
+                <th class="ta-right no-sort">Dif. 1d</th>
+                <th class="ta-right no-sort">Dif. vs 7d</th>
+                <th class="ta-right no-sort">Proy.</th>
+                <th class="ta-center no-sort">Días cláus.</th>
+                <th class="ta-center no-sort">Prioridad</th>
+                <th class="ta-left no-sort">Motivo recomendado</th>
+              </tr></thead>
+              <tbody>
+                ${rows.map(r => `
+                  <tr>
+                    ${playerCell(r)}
+                    <td class="ta-center">${posBadge(r.posicion)}</td>
+                    <td class="ta-right nowrap">${fmtEur(r.precio_compra)}</td>
+                    <td class="ta-right nowrap" style="font-weight:700">${fmtEur(r.precio_actual)}</td>
+                    ${renderDeltaCell(r.dif_compra, r.pct_compra)}
+                    <td class="ta-right nowrap">${fmtEur(r.clausula)}</td>
+                    ${renderDeltaCell(r.dif_clausula_compra, r.pct_clausula_compra)}
+                    ${renderDeltaCell(r.subida_1d, r.pct_1d)}
+                    ${renderDeltaCell(r.subida_7d, r.pct_7d)}
+                    <td class="ta-right nowrap">${fmtPts(r.puntos_esperados)} pts</td>
+                    <td class="ta-center nowrap">${clauseBadge(r.dias_clausula, r.clausula_abierta, false)}</td>
+                    <td class="ta-center nowrap"><span class="badge prio-${esc(r.prioridad)}">${esc(r.prioridad)}</span></td>
+                    <td style="font-size:12px;color:#475569">${esc(r.motivo)}</td>
+                  </tr>
+                `).join("")}
+              </tbody>
+            </table>
+          </div>
+        `;
+      }).filter(Boolean).join("");
+
+      return `
+        <div class="card">
+          <div class="section-head">
+            <div>
+              <h2>6. Propuestas vender</h2>
+              <p>Jugadores de tu plantilla con alertas de venta agrupados en tramos de 10.000.000 € (máximo 3 por tramo).</p>
+            </div>
+          </div>
+          <div class="banner banner-red">
+            <span><strong>Liquidez potencial (Alta/Media mostradas):</strong> ${fmtEur(totalCash)}</span>
+          </div>
+          <div class="controls">
+            <input class="search-input" type="search" placeholder="Buscar jugador o motivo..." value="${esc(st.q)}"
+              oninput="state.sell.q=this.value; render();" />
+            <div class="chip-group">
+              ${["ALL","Alta","Media","Vigilar"].map(p => `<button class="chip ${st.prio===p?'active':''}" onclick="state.sell.prio='${p}'; render();">${p==='ALL'?'Todas':p}</button>`).join("")}
+            </div>
+          </div>
+          ${blocks || `<div class="empty-box">No hay alertas de venta con los filtros actuales.</div>`}
+        </div>
+      `;
+    }
+
+    /* --- 7. GRAFICO 30 DIAS --- */
+    function renderChartTab() {
+      const series = DATA.team_value_30d || [];
+      if (!series.length) {
+        return `<div class="card"><div class="empty-box">No hay datos históricos suficientes.</div></div>`;
+      }
+      const first = series[0], last = series[series.length - 1];
+      const maxPt = series.reduce((a, b) => (b.value > a.value ? b : a), series[0]);
+      const minPt = series.reduce((a, b) => (b.value < a.value ? b : a), series[0]);
+      const diff30 = last.value - first.value;
+      const pct30 = first.value > 0 ? (diff30 / first.value * 100) : 0;
+
+      const svgW = 1140, svgH = 360, pL = 76, pR = 20, pT = 34, pB = 46;
+      const plotW = svgW - pL - pR, plotH = svgH - pT - pB;
+      const vals = series.map(s => s.value);
+      const rawMin = Math.min(...vals), rawMax = Math.max(...vals);
+      const span = Math.max(rawMax - rawMin, rawMax * 0.08, 1e6);
+      const yMin = Math.max(0, rawMin - span * 0.24);
+      const yMax = rawMax + span * 0.14;
+      const yRange = Math.max(1, yMax - yMin);
+
+      let grid = "";
+      for (let i = 0; i < 5; i++) {
+        const frac = i / 4;
+        const tv = yMin + frac * yRange;
+        const y = pT + plotH - frac * plotH;
+        grid += `<line x1="${pL}" y1="${y.toFixed(1)}" x2="${svgW - pR}" y2="${y.toFixed(1)}" stroke="#e2e8f0" stroke-width="1" ${i > 0 ? 'stroke-dasharray="3,3"' : ""} />`;
+        grid += `<text x="${pL - 10}" y="${(y + 4).toFixed(1)}" text-anchor="end" font-size="11" fill="#64748b">${fmtM(tv)} €</text>`;
+      }
+
+      const n = series.length;
+      const slotW = plotW / n;
+      const barW = Math.max(10, Math.min(28, slotW * 0.68));
+      const maxIdx = series.indexOf(maxPt), minIdx = series.indexOf(minPt);
+
+      let bars = "";
+      series.forEach((pt, idx) => {
+        const bh = Math.max(4, ((pt.value - yMin) / yRange) * plotH);
+        const x = pL + idx * slotW + (slotW - barW) / 2;
+        const y = pT + plotH - bh;
+        const cx = x + barW / 2;
+        let fill = "#94a3b8";
+        if (idx === n - 1) fill = "#1d4ed8";
+        else if (idx === 0) fill = "#64748b";
+        else if (pt.diff_prev > 0) fill = "#16a34a";
+        else if (pt.diff_prev < 0) fill = "#dc2626";
+
+        bars += `<rect class="svg-bar" data-idx="${idx}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="3.5" fill="${fill}" opacity="0.9"
+          onmousemove="showBarTooltip(event, ${idx})" onmouseleave="hideBarTooltip()" />`;
+
+        const isKey = idx === 0 || idx === n - 1 || idx === maxIdx || idx === minIdx ||
+          (idx % 5 === 0 && Math.abs(idx - maxIdx) > 1 && Math.abs(idx - minIdx) > 1 && Math.abs(idx - (n - 1)) > 1);
+        if (isKey) {
+          bars += `<text x="${cx.toFixed(1)}" y="${Math.max(14, y - 7).toFixed(1)}" text-anchor="middle" font-size="10.5"
+            font-weight="${(idx === n - 1 || idx === maxIdx || idx === minIdx) ? "700" : "600"}"
+            fill="${idx === n - 1 ? "#1d4ed8" : "#0f172a"}">${fmtM(pt.value)}</text>`;
+        }
+        if (idx === 0 || idx === n - 1 || (idx % 2 === 0 && idx < n - 1)) {
+          bars += `<text x="${cx.toFixed(1)}" y="${(pT + plotH + 18).toFixed(1)}" text-anchor="middle" font-size="10.5"
+            font-weight="${idx === n - 1 ? "700" : "400"}" fill="${idx === n - 1 ? "#0f172a" : "#64748b"}">${esc(pt.label)}</text>`;
+        }
+      });
+
+      const tableHtml = state.chart.showTable ? `
+        <div class="table-wrap" style="margin-top:16px;">
+          <table class="data-table">
+            <thead><tr>
+              <th class="ta-left no-sort">Fecha</th>
+              <th class="ta-center no-sort">Jugadores</th>
+              <th class="ta-right no-sort">Valor equipo</th>
+              <th class="ta-right no-sort">Dif. vs día anterior</th>
+            </tr></thead>
+            <tbody>
+              ${[...series].reverse().map(pt => `
+                <tr>
+                  <td style="font-weight:700">${esc(pt.label)} <span class="c-neu" style="font-weight:400">(${esc(pt.date)})</span></td>
+                  <td class="ta-center">${pt.n_players}</td>
+                  <td class="ta-right nowrap" style="font-weight:700">${fmtEur(pt.value)}</td>
+                  ${renderDeltaCell(pt.diff_prev, pt.pct_prev)}
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        </div>
+      ` : "";
+
+      return `
+        <div class="card">
+          <div class="section-head">
+            <div>
+              <h2>7. Evolución del valor del equipo (últimos ${series.length} días)</h2>
+              <p>Valor diario real reconstruido según tu plantilla exacta en cada fecha (compras y ventas incluidas). Pasa el ratón sobre cualquier barra.</p>
+            </div>
+            <button class="chip ${state.chart.showTable ? 'active' : ''}" style="border:1px solid #cbd5e1;padding:7px 12px;"
+              onclick="state.chart.showTable=!state.chart.showTable; render();">
+              ${state.chart.showTable ? "Ocultar tabla diaria" : "Ver tabla diaria"}
+            </button>
+          </div>
+
+          <div class="chart-kpis">
+            <div class="chart-kpi">
+              <div class="ck-lbl">Valor hoy (${esc(last.label)})</div>
+              <div class="ck-val">${fmtEur(last.value)}</div>
+              <div class="ck-sub">${last.n_players} jugadores</div>
+            </div>
+            <div class="chart-kpi">
+              <div class="ck-lbl">Variación ${series.length} días</div>
+              <div class="ck-val ${deltaClass(diff30)}">${fmtEur(diff30, true)}</div>
+              <div class="ck-sub ${deltaClass(diff30)}" style="font-weight:700">${fmtPct(pct30)} vs ${esc(first.label)}</div>
+            </div>
+            <div class="chart-kpi ck-green">
+              <div class="ck-lbl" style="color:#166534">Máximo 30 días</div>
+              <div class="ck-val" style="color:#14532d">${fmtEur(maxPt.value)}</div>
+              <div class="ck-sub" style="color:#166534">${esc(maxPt.label)} · ${maxPt.n_players} jugadores</div>
+            </div>
+            <div class="chart-kpi ck-red">
+              <div class="ck-lbl" style="color:#991b1b">Mínimo 30 días</div>
+              <div class="ck-val" style="color:#7f1d1d">${fmtEur(minPt.value)}</div>
+              <div class="ck-sub" style="color:#991b1b">${esc(minPt.label)} · ${minPt.n_players} jugadores</div>
+            </div>
+          </div>
+
+          <div class="chart-box">
+            <svg viewBox="0 0 ${svgW} ${svgH}" width="100%" style="min-width:680px;max-width:${svgW}px;height:auto;display:block;margin:0 auto;">
+              ${grid}
+              ${bars}
+            </svg>
+          </div>
+
+          <div style="margin-top:10px;font-size:12px;color:#64748b;display:flex;gap:16px;flex-wrap:wrap;">
+            <span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#16a34a;margin-right:5px;"></span>Subida diaria</span>
+            <span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#dc2626;margin-right:5px;"></span>Bajada diaria</span>
+            <span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#1d4ed8;margin-right:5px;"></span>Hoy</span>
+          </div>
+
+          ${tableHtml}
+        </div>
+      `;
+    }
+
+    function showBarTooltip(ev, idx) {
+      const pt = (DATA.team_value_30d || [])[idx];
+      if (!pt) return;
+      const tip = document.getElementById("chartTooltip");
+      const cls = pt.diff_prev > 0 ? "#4ade80" : (pt.diff_prev < 0 ? "#f87171" : "#cbd5e1");
+      tip.innerHTML = `
+        <div style="font-weight:800;font-size:13px;margin-bottom:4px;">${esc(pt.label)} <span style="color:#94a3b8;font-weight:400">(${esc(pt.date)})</span></div>
+        <div>Valor: <strong>${fmtEur(pt.value)}</strong></div>
+        <div>Var. día ant.: <strong style="color:${cls}">${fmtEur(pt.diff_prev, true)} (${fmtPct(pt.pct_prev)})</strong></div>
+        <div style="color:#cbd5e1;margin-top:2px;">Plantilla: ${pt.n_players} jugadores</div>
+      `;
+      tip.style.display = "block";
+      const left = Math.min(window.innerWidth - 235, ev.clientX + 14);
+      const top = Math.max(12, ev.clientY - 88);
+      tip.style.left = left + "px";
+      tip.style.top = top + "px";
+    }
+
+    function hideBarTooltip() {
+      document.getElementById("chartTooltip").style.display = "none";
+    }
+
+    /* --- 8. ESTIMADO VS REAL --- */
+    function renderEstRealTab() {
+      const er = DATA.estimated_vs_real || {};
+      const st = state.estreal;
+      const summary = er.summary || {};
+      const pwLbl = er.prev_week ? "J" + er.prev_week : "Últ. J";
+      const nwLbl = er.target_week ? "J" + er.target_week : "Próx. J";
+
+      const allRows = er.rows || [];
+      const filtered = allRows.filter(r => {
+        if (st.role !== "ALL" && r.rol !== st.role) return false;
+        if (st.pos !== "ALL" && r.posicion !== st.pos) return false;
+        if (st.q && !(r.jugador + " " + r.club + " " + r.partido_prev).toLowerCase().includes(st.q.toLowerCase())) return false;
+        return true;
+      });
+
+      const maxPts = Math.max(10, ...allRows.map(r => Math.max(Number(r.estimado_prev || 0), Number(r.real_prev || 0))));
+
+      const roleBadgeHtml = (r) => {
+        if (r.rol === "Titular") return `<span class="badge b-open">Titular</span>`;
+        if (r.rol === "Reserva") return `<span class="badge b-lock">Reserva${r.reserva_num ? " #" + r.reserva_num : ""}</span>`;
+        return `<span class="badge b-free">No convocado</span>`;
+      };
+
+      const rowsHtml = filtered.map(r => {
+        const hasReal = r.real_prev !== null && r.real_prev !== undefined;
+        const estW = Math.min(100, Math.max(0, (Number(r.estimado_prev || 0) / maxPts) * 100));
+        const realW = hasReal ? Math.min(100, Math.max(0, (Number(r.real_prev || 0) / maxPts) * 100)) : 0;
+        const difCls = hasReal ? deltaClass(r.dif_pts) : "c-neu";
+        const difSign = hasReal && Number(r.dif_pts) > 0 ? "+" : "";
+        const difHtml = hasReal
+          ? `<td class="ta-right nowrap"><div class="delta-main ${difCls}">${difSign}${fmtPts(r.dif_pts)} pts</div>${r.pct_dif != null ? `<div class="delta-pct ${difCls}">${fmtPct(r.pct_dif)}</div>` : ""}</td>`
+          : `<td class="ta-right nowrap c-neu">N/J</td>`;
+
+        const barsHtml = `
+          <div style="min-width:120px;">
+            <div style="display:flex;align-items:center;gap:5px;margin-bottom:3px;">
+              <span style="font-size:9.5px;color:#64748b;width:22px;">Est</span>
+              <div style="flex:1;height:7px;background:#e2e8f0;border-radius:4px;overflow:hidden;">
+                <div style="width:${estW.toFixed(1)}%;height:100%;background:#3b82f6;border-radius:4px;"></div>
+              </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:5px;">
+              <span style="font-size:9.5px;color:#64748b;width:22px;">Real</span>
+              <div style="flex:1;height:7px;background:#e2e8f0;border-radius:4px;overflow:hidden;">
+                <div style="width:${realW.toFixed(1)}%;height:100%;background:${!hasReal ? "#cbd5e1" : (Number(r.dif_pts) >= 0 ? "#16a34a" : "#dc2626")};border-radius:4px;"></div>
+              </div>
+            </div>
+          </div>
+        `;
+
+        return `
+          <tr ${r.es_capitan ? 'style="background:#fffbeb"' : ""}>
+            <td class="ta-center nowrap">${roleBadgeHtml(r)}</td>
+            ${playerCell(r, r.es_capitan ? `<span class="badge b-cap">CAP x2</span>` : "")}
+            <td class="ta-center">${posBadge(r.posicion)}</td>
+            <td class="nowrap" style="font-size:12px;color:#475569">${esc(r.partido_prev || "N/D")}</td>
+            <td class="ta-right nowrap c-neu">${r.minutos_prev != null ? r.minutos_prev + "'" : "—"}</td>
+            <td class="ta-right nowrap">${fmtPts(r.estimado_prev)} pts</td>
+            <td class="ta-right nowrap" style="font-weight:800">${hasReal ? fmtPts(r.real_prev) + " pts" : "N/J"}</td>
+            <td>${barsHtml}</td>
+            ${difHtml}
+            <td class="ta-right nowrap c-neu">${fmtPts(r.media_temp)}</td>
+            <td class="ta-right nowrap" style="font-weight:700;color:#1d4ed8">${fmtPts(r.estimado_next)} pts</td>
+          </tr>
+        `;
+      }).join("");
+
+      const titDif = Number(summary.titulares_dif || 0);
+      const allDif = Number(summary.plantilla_dif || 0);
+
+      return `
+        <div class="card">
+          <div class="section-head">
+            <div>
+              <h2>8. Puntos estimados vs. reales (Mi plantilla · ${esc(pwLbl)})</h2>
+              <p>Comparativa sin fuga de datos (usando solo estadísticas previas a ${esc(pwLbl)}) ordenada por <strong>Titular → Reserva → No convocado</strong> y por <strong>Posición (POR → DEF → MED → DEL → ENT)</strong>.</p>
+            </div>
+          </div>
+
+          <div class="chart-kpis">
+            <div class="chart-kpi">
+              <div class="ck-lbl">11 Titular + ENT (Est. ${esc(pwLbl)})</div>
+              <div class="ck-val">${fmtPts(summary.titulares_estimado)} pts</div>
+              <div class="ck-sub">Con Capitán x2</div>
+            </div>
+            <div class="chart-kpi ${titDif >= 0 ? 'ck-green' : 'ck-red'}">
+              <div class="ck-lbl">11 Titular + ENT (Real ${esc(pwLbl)})</div>
+              <div class="ck-val ${deltaClass(titDif)}">${fmtPts(summary.titulares_real)} pts</div>
+              <div class="ck-sub ${deltaClass(titDif)}" style="font-weight:700">${titDif > 0 ? "+" : ""}${fmtPts(titDif)} pts vs. estimado</div>
+            </div>
+            <div class="chart-kpi">
+              <div class="ck-lbl">Plantilla completa (${esc(pwLbl)})</div>
+              <div class="ck-val ${deltaClass(allDif)}">${fmtPts(summary.plantilla_real)} vs ${fmtPts(summary.plantilla_estimado)}</div>
+              <div class="ck-sub ${deltaClass(allDif)}" style="font-weight:700">${allDif > 0 ? "+" : ""}${fmtPts(allDif)} pts (sin Cap. x2 · ${summary.jugadores_evaluados || 0} jug.)</div>
+            </div>
+            <div class="chart-kpi">
+              <div class="ck-lbl">Error medio absoluto (MAE)</div>
+              <div class="ck-val">±${fmtPts(summary.mae)} pts</div>
+              <div class="ck-sub">Desviación media por jugador</div>
+            </div>
+          </div>
+
+          <div class="controls">
+            <input class="search-input" type="search" placeholder="Buscar jugador, club o rival..." value="${esc(st.q)}"
+              oninput="state.estreal.q=this.value; render();" />
+            <div class="chip-group">
+              ${["ALL","Titular","Reserva","No convocado"].map(r => `<button class="chip ${st.role===r?'active':''}" onclick="state.estreal.role='${r}'; render();">${r==='ALL'?'Todos los roles':r}</button>`).join("")}
+            </div>
+            <div class="chip-group">
+              ${["ALL","POR","DEF","MED","DEL","ENT"].map(p => `<button class="chip ${st.pos===p?'active':''}" onclick="state.estreal.pos='${p}'; render();">${p==='ALL'?'Todas':p}</button>`).join("")}
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr>
+                <th class="ta-center no-sort">Rol</th>
+                <th class="ta-left no-sort">Jugador</th>
+                <th class="ta-center no-sort">Pos.</th>
+                <th class="ta-left no-sort">Partido ${esc(pwLbl)}</th>
+                <th class="ta-right no-sort">Min.</th>
+                <th class="ta-right no-sort">Estimado ${esc(pwLbl)}</th>
+                <th class="ta-right no-sort">Real ${esc(pwLbl)}</th>
+                <th class="ta-left no-sort">Comparativa</th>
+                <th class="ta-right no-sort">Dif. (Real - Est.)</th>
+                <th class="ta-right no-sort">Media temp.</th>
+                <th class="ta-right no-sort">Estimado ${esc(nwLbl)}</th>
+              </tr></thead>
+              <tbody>${rowsHtml || `<tr><td colspan="11" class="empty-box">No hay jugadores con estos filtros.</td></tr>`}</tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function render() {
+      if (!DATA) return;
+      const root = document.getElementById("appRoot");
+      if (activeTab === "squad") root.innerHTML = renderSquadTab();
+      else if (activeTab === "rivals") root.innerHTML = renderRivalsTab();
+      else if (activeTab === "market") root.innerHTML = renderMarketTab();
+      else if (activeTab === "lineup") root.innerHTML = renderLineupTab();
+      else if (activeTab === "buy") root.innerHTML = renderBuyTab();
+      else if (activeTab === "sell") root.innerHTML = renderSellTab();
+      else if (activeTab === "chart") root.innerHTML = renderChartTab();
+      else if (activeTab === "estreal") root.innerHTML = renderEstRealTab();
+    }
+
+    async function triggerRefresh() {
+      const btn = document.getElementById("refreshBtn");
+      const lbl = document.getElementById("refreshLabel");
+      btn.disabled = true;
+      lbl.textContent = "Actualizando (~10s)...";
+      try {
+        const res = await fetch("/api/refresh", { method: "POST" });
+        const json = await res.json();
+        if (!res.ok || !json.ok) throw new Error(json.error || "Error al actualizar");
+        DATA = json.data;
+        renderHero();
+        renderTabs();
+        render();
+        showToast("Datos actualizados desde la API de LaLiga Fantasy");
+      } catch (e) {
+        showToast("Error: " + e.message, true);
+      } finally {
+        btn.disabled = false;
+        lbl.textContent = "Actualizar ahora";
+      }
+    }
+
+    async function boot() {
+      // 1) Si se sirve via HTTP, intentar cargar data.json fresco y comprobar si web.py soporta /api/refresh
+      if (location.protocol.startsWith("http")) {
+        try {
+          const r = await fetch("data.json?t=" + Date.now(), { cache: "no-store" });
+          if (r.ok) DATA = await r.json();
+        } catch (_) {}
+        try {
+          const h = await fetch("/api/health", { cache: "no-store" });
+          if (h.ok) {
+            const hj = await h.json();
+            if (hj && hj.live_refresh) {
+              document.getElementById("refreshBtn").style.display = "inline-flex";
+            }
+          }
+        } catch (_) {}
+      }
+
+      // 2) Fallback a window.FANTASY_DATA (data.js) para apertura local directa file://
+      if (!DATA && window.FANTASY_DATA) {
+        DATA = window.FANTASY_DATA;
+      }
+
+      if (!DATA) {
+        document.getElementById("appRoot").innerHTML = `
+          <div class="card"><div class="empty-box">
+            No se encontraron datos todavía. Ejecuta <code>python main.py --no-email</code> o <code>python web.py</code>.
+          </div></div>`;
+        return;
+      }
+
+      renderHero();
+      renderTabs();
+      render();
+    }
+
+    boot();
+  </script>
+</body>
+</html>

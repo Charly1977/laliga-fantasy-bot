@@ -2,8 +2,10 @@
 .env
 .env.*
 
-# Informe generado localmente
+# Informe y datos generados localmente
 informe.html
+docs/data.json
+docs/data.js
 
 # Python
 __pycache__/
@@ -18,5 +20,6 @@ env/
 .DS_Store
 Thumbs.db
 ~$*
+~WRL*.tmp
 .vscode/
 .idea/
