@@ -35,6 +35,7 @@ BASE_DIR = Path(__file__).resolve().parent
 ENV_PATH = BASE_DIR / ".env"
 REPORT_PATH = BASE_DIR / "informe.html"
 WEB_DOCS_DIR = BASE_DIR / "docs"
+DEFAULT_WEB_DASHBOARD_URL = "https://charly1977.github.io/laliga-fantasy-bot/"
 
 POSITION_MAP: dict[str, str] = {
     "1": "POR",
@@ -2618,6 +2619,25 @@ def generate_html_report(
     estimated_vs_real: dict[str, Any],
 ) -> str:
     now_str = datetime.now().strftime("%d/%m/%Y %H:%M")
+    web_url = os.getenv("WEB_DASHBOARD_URL", DEFAULT_WEB_DASHBOARD_URL).strip()
+    web_header_html = (
+        f'<div style="margin-top:14px;">'
+        f'<a href="{html.escape(web_url)}" target="_blank" '
+        f'style="display:inline-block;padding:9px 16px;background:#ef4444;color:#ffffff;'
+        f'font-size:13px;font-weight:700;text-decoration:none;border-radius:8px;">'
+        f'Abrir panel web interactivo &#8594;</a>'
+        f'<div style="font-size:11px;color:#94a3b8;margin-top:6px;">'
+        f'Web: <a href="{html.escape(web_url)}" target="_blank" style="color:#93c5fd;text-decoration:underline;">'
+        f'{html.escape(web_url)}</a></div></div>'
+        if web_url
+        else ""
+    )
+    web_footer_html = (
+        f' · <a href="{html.escape(web_url)}" target="_blank" style="color:#2563eb;text-decoration:underline;">'
+        f'Ver panel web ({html.escape(web_url)})</a>'
+        if web_url
+        else ""
+    )
 
     section_card_open = (
         '<table width="100%" cellpadding="0" cellspacing="0" border="0" '
@@ -2751,6 +2771,7 @@ def generate_html_report(
                     <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1.2px;color:#fca5a5;">Informe Diario · LaLiga Fantasy</div>
                     <h1 style="margin:6px 0 4px;font-size:24px;font-weight:800;color:#ffffff;">{html.escape(league_name)}</h1>
                     <div style="font-size:13px;color:#cbd5e1;">Mánager: <strong style="color:#ffffff;">{html.escape(manager_name)}</strong> · Generado el {html.escape(now_str)}</div>
+                    {web_header_html}
 
                     <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:18px;">
                       <tr>
@@ -2786,7 +2807,7 @@ def generate_html_report(
               <table width="100%" cellpadding="0" cellspacing="0" border="0">
                 <tr>
                   <td style="text-align:center;padding:8px 0 16px;font-size:11px;color:#94a3b8;">
-                    Generado automáticamente desde la API de LaLiga Fantasy ({html.escape(now_str)}).
+                    Generado automáticamente desde la API de LaLiga Fantasy ({html.escape(now_str)}).{web_footer_html}
                   </td>
                 </tr>
               </table>
@@ -2900,8 +2921,11 @@ def send_report_email(
     subject = f"Informe LaLiga Fantasy · {league_name} ({today_str})"
 
     captain_name = (lineup.get("captain") or {}).get("jugador", "N/D")
+    web_url = os.getenv("WEB_DASHBOARD_URL", DEFAULT_WEB_DASHBOARD_URL).strip()
+    web_line = f"Panel web interactivo: {web_url}\n" if web_url else ""
     plain_text = (
         f"Informe Diario LaLiga Fantasy - {league_name} ({today_str})\n"
+        f"{web_line}"
         f"Valor de equipo: {fmt_eur(team_value)}\n"
         f"Alineacion recomendada: {lineup.get('formation', 'N/D')} "
         f"(Capitan: {captain_name} | Proyeccion: {lineup.get('total_expected', 0):.2f} pts)\n\n"
