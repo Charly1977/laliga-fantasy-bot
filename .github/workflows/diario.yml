@@ -9,10 +9,27 @@ on:
     - cron: '0 20 * * *'
     - cron: '0 21 * * *'
   workflow_dispatch:
+    inputs:
+      solo_web:
+        description: 'Actualizar solo la web (sin enviar correo)'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
 
 jobs:
   informe-diario:
     runs-on: ubuntu-latest
+    outputs:
+      should_run: ${{ steps.check_time.outputs.should_run }}
 
     steps:
       - name: Comprobar hora de Espana (22:00 Europe/Madrid)
@@ -49,9 +66,10 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Ejecutar informe diario y enviar correo
+      - name: Ejecutar informe diario y generar datos web
         if: steps.check_time.outputs.should_run == 'true'
         env:
+          TZ: Europe/Madrid
           FANTASY_TOKEN: ${{ secrets.FANTASY_TOKEN }}
           FANTASY_REFRESH_TOKEN: ${{ secrets.FANTASY_REFRESH_TOKEN }}
           FANTASY_LEAGUE_ID: ${{ secrets.FANTASY_LEAGUE_ID }}
@@ -59,7 +77,12 @@ jobs:
           EMAIL_PASSWORD: ${{ secrets.EMAIL_PASSWORD }}
           EMAIL_RECEIVER: ${{ secrets.EMAIL_RECEIVER }}
           GH_PAT: ${{ secrets.GH_PAT }}
-        run: python main.py
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.solo_web }}" = "true" ]; then
+            python main.py --no-email
+          else
+            python main.py
+          fi
 
       - name: Guardar informe.html como artefacto
         if: steps.check_time.outputs.should_run == 'true' && always()
@@ -69,3 +92,29 @@ jobs:
           path: informe.html
           retention-days: 7
           if-no-files-found: ignore
+
+      - name: Configurar GitHub Pages
+        if: steps.check_time.outputs.should_run == 'true'
+        uses: actions/configure-pages@v5
+
+      - name: Empaquetar panel web (docs/) para GitHub Pages
+        if: steps.check_time.outputs.should_run == 'true'
+        run: touch docs/.nojekyll
+
+      - name: Subir artefacto de GitHub Pages
+        if: steps.check_time.outputs.should_run == 'true'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./docs
+
+  publicar-web:
+    needs: informe-diario
+    if: needs.informe-diario.outputs.should_run == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Desplegar panel web en GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
