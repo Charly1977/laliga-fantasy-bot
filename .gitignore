@@ -1,0 +1,22 @@
+# Credenciales y secretos locales (NUNCA subir a Git)
+.env
+.env.*
+
+# Informe generado localmente
+informe.html
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+
+# Sistema operativo / IDE / temporales Office
+.DS_Store
+Thumbs.db
+~$*
+.vscode/
+.idea/
