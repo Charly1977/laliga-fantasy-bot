@@ -458,12 +458,14 @@ def _build_week_fixtures(
         fixtures_by_team[lid] = {
             "opponent_id": vid,
             "opponent_name": v_name,
+            "team_rank": l_rank,
             "opponent_rank": v_rank,
             "is_home": True,
         }
         fixtures_by_team[vid] = {
             "opponent_id": lid,
             "opponent_name": l_name,
+            "team_rank": v_rank,
             "opponent_rank": l_rank,
             "is_home": False,
         }
@@ -504,6 +506,103 @@ def build_laliga_fixture_context(
         else {}
     )
     return target_week, next_fixture_by_team, prev_week, prev_fixture_by_team
+
+
+def round_estimated_points(value: float) -> float:
+    """Redondea la estimacion de un jugador al entero mas cercano (0,5 hacia arriba)."""
+    if value <= 0:
+        return 0.0
+    return float(math.floor(value + 0.5))
+
+
+def _coach_recent_outcome_rates(
+    last_stats: list[Any],
+) -> tuple[float, float, float, int]:
+    """Devuelve (p_win, p_draw, p_loss, n) a partir de las ultimas jornadas del entrenador."""
+    wins = draws = losses = 0
+    entries = sorted(
+        (s for s in last_stats if isinstance(s, dict)),
+        key=lambda s: int(s.get("weekNumber") or 0),
+    )[-5:]
+    for st in entries:
+        stats = st.get("stats") or {}
+        won = stats.get("won_match")
+        drawn = stats.get("drawn_match")
+        lost = stats.get("lost_match")
+        if isinstance(won, list) and won and float(won[0] or 0) > 0:
+            wins += 1
+        elif isinstance(drawn, list) and drawn and float(drawn[0] or 0) > 0:
+            draws += 1
+        elif isinstance(lost, list) and lost and float(lost[0] or 0) > 0:
+            losses += 1
+        else:
+            pts = st.get("totalPoints")
+            if pts is None:
+                continue
+            pts_f = float(pts)
+            if pts_f >= 5:
+                wins += 1
+            elif pts_f >= 2:
+                draws += 1
+            else:
+                losses += 1
+    n = wins + draws + losses
+    if n <= 0:
+        return 0.0, 0.0, 0.0, 0
+    return wins / n, draws / n, losses / n, n
+
+
+def estimate_coach_outcome_probs(
+    fixture: dict[str, Any] | None,
+    last_stats: list[Any] | None = None,
+) -> dict[str, float]:
+    """Estima P(ganar), P(empatar) y P(perder) del equipo del entrenador."""
+    # Base LaLiga aproximada: ventaja local y empate mas frecuente en partidos igualados.
+    p_draw = 0.27
+    if fixture:
+        team_rank = int(fixture.get("team_rank") or 10)
+        opp_rank = int(fixture.get("opponent_rank") or 10)
+        is_home = bool(fixture.get("is_home"))
+        # gap > 0 => el equipo del entrenador esta mejor clasificado
+        gap = float(opp_rank - team_rank) + (2.5 if is_home else -2.5)
+        p_draw = 0.30 * math.exp(-((gap / 8.0) ** 2))
+        p_draw = min(0.34, max(0.16, p_draw))
+        p_win_share = 1.0 / (1.0 + math.exp(-gap / 4.0))
+        p_win = (1.0 - p_draw) * p_win_share
+        p_loss = 1.0 - p_draw - p_win
+    else:
+        p_win = 0.38
+        p_loss = 0.35
+        p_draw = 0.27
+
+    rw, rd, rl, n = _coach_recent_outcome_rates(last_stats or [])
+    if n > 0:
+        weight = min(0.40, 0.08 * n)
+        p_win = (1.0 - weight) * p_win + weight * rw
+        p_draw = (1.0 - weight) * p_draw + weight * rd
+        p_loss = (1.0 - weight) * p_loss + weight * rl
+
+    total = p_win + p_draw + p_loss
+    if total <= 0:
+        p_win, p_draw, p_loss = 0.38, 0.27, 0.35
+        total = 1.0
+    return {
+        "prob_ganar": p_win / total,
+        "prob_empatar": p_draw / total,
+        "prob_perder": p_loss / total,
+    }
+
+
+def coach_points_from_probs(probs: dict[str, float]) -> tuple[float, str]:
+    """Asigna 5/2/0 segun el resultado mas probable (ganar / empatar / perder)."""
+    outcomes = (
+        ("ganar", float(probs.get("prob_ganar") or 0.0), 5.0),
+        ("empatar", float(probs.get("prob_empatar") or 0.0), 2.0),
+        ("perder", float(probs.get("prob_perder") or 0.0), 0.0),
+    )
+    # Si hay empate de probabilidad, se elige el resultado de mayor puntuacion.
+    best_label, _, best_pts = max(outcomes, key=lambda item: (item[1], item[2]))
+    return best_pts, best_label
 
 
 def compute_expected_points(
@@ -593,14 +692,24 @@ def compute_expected_points(
         fixture_label = "N/D"
 
     status = str(player_master.get("playerStatus") or "ok").lower()
-    if status in UNAVAILABLE_STATUSES:
+    coach_probs: dict[str, float] | None = None
+
+    coach_result: str | None = None
+    if pos_id == "5":
+        # Entrenador: se elige el resultado mas probable y se puntua 5 / 2 / 0.
+        coach_probs = estimate_coach_outcome_probs(fixture, last_stats if isinstance(last_stats, list) else [])
+        expected, coach_result = coach_points_from_probs(coach_probs)
+        if status == "out_of_league":
+            expected = 0.0
+            coach_result = None
+    elif status in UNAVAILABLE_STATUSES:
         expected = 0.0
     elif status == "doubtful":
-        expected = base_expected * mins_factor * fixture_factor * 0.75
+        expected = round_estimated_points(base_expected * mins_factor * fixture_factor * 0.75)
     else:
-        expected = base_expected * mins_factor * fixture_factor
+        expected = round_estimated_points(base_expected * mins_factor * fixture_factor)
 
-    return {
+    result = {
         "media_puntos": avg_points,
         "forma_reciente": weighted_recent_avg,
         "min_recientes": avg_mins,
@@ -609,6 +718,11 @@ def compute_expected_points(
         "fixture_factor": fixture_factor,
         "puntos_esperados": expected,
     }
+    if coach_probs:
+        result.update(coach_probs)
+    if coach_result:
+        result["resultado_probable"] = coach_result
+    return result
 
 
 def fetch_histories_parallel(
@@ -1254,6 +1368,10 @@ def recommend_premium_lineup(
             "fixture_label": proj["fixture_label"],
             "fixture_factor": proj["fixture_factor"],
             "puntos_esperados": proj["puntos_esperados"],
+            "prob_ganar": proj.get("prob_ganar"),
+            "prob_empatar": proj.get("prob_empatar"),
+            "prob_perder": proj.get("prob_perder"),
+            "resultado_probable": proj.get("resultado_probable"),
             "puntos_totales": int(pm.get("points") or 0),
         }
 
@@ -1891,8 +2009,11 @@ def render_lineup_section(lineup: dict[str, Any]) -> str:
             f'{pos_badge("ENT")} '
             f'<strong style="font-size:14px;color:#3b0764;margin-left:6px;">Entrenador recomendado: {html.escape(coach["jugador"])}</strong>'
             f'<span style="font-size:13px;color:#6b21a8;margin-left:10px;">'
-            f'{html.escape(coach.get("fixture_label", "N/D"))} · Media: {fmt_pts(coach["media_puntos"])} · '
-            f'Forma pond. 5J: {fmt_pts(coach["forma_reciente"])} · '
+            f'{html.escape(coach.get("fixture_label", "N/D"))} · '
+            f'P(G/E/P): {(coach.get("prob_ganar") or 0) * 100:.0f}% / '
+            f'{(coach.get("prob_empatar") or 0) * 100:.0f}% / '
+            f'{(coach.get("prob_perder") or 0) * 100:.0f}% · '
+            f'Resultado más probable: <strong>{html.escape(str(coach.get("resultado_probable") or "N/D"))}</strong> · '
             f'Proyección: <strong>{fmt_pts(coach["puntos_esperados"])} pts</strong></span>'
             f"{backup_note}"
             "</td></tr></table>"
@@ -2694,7 +2815,7 @@ def generate_html_report(
         section_card_open
         + '<h2 style="margin:0 0 6px;font-size:18px;font-weight:800;color:#0f172a;">4. Alineación recomendada (Reglas Liga Premium)</h2>'
         + '<p style="margin:0 0 16px;font-size:13px;color:#64748b;">'
-        + "Optimización entre las 12 formaciones válidas de Liga Premium combinando media de temporada (50%) y forma ponderada por recencia de las últimas 5 jornadas (50%), ajustada por regularidad de minutos jugados, factor local/visitante y dificultad del rival según clasificación real de LaLiga (descartando lesionados y sancionados)."
+        + "Optimización entre las 12 formaciones válidas de Liga Premium. La estimación de cada jugador se redondea al entero más cercano. El entrenador recibe 5, 2 o 0 puntos según el resultado más probable (ganar, empatar o perder)."
         + "</p>"
         + render_lineup_section(lineup)
         + section_card_close

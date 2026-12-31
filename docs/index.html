@@ -1111,7 +1111,7 @@
             <div class="banner" style="background:#faf5ff;border:1px solid #e9d5ff;color:#3b0764;">
               <span>${posBadge("ENT")} <strong>Entrenador recomendado: ${esc(coach.jugador)}</strong></span>
               <span>${esc(coach.fixture_label || "")}</span>
-              <span>Media: ${fmtPts(coach.media_puntos)} · Forma 5J: ${fmtPts(coach.forma_reciente)} · <strong>${fmtPts(coach.puntos_esperados)} pts</strong></span>
+              <span>P(G/E/P): ${Math.round((coach.prob_ganar || 0) * 100)}% / ${Math.round((coach.prob_empatar || 0) * 100)}% / ${Math.round((coach.prob_perder || 0) * 100)}% · Resultado más probable: <strong>${esc(coach.resultado_probable || "N/D")}</strong> · <strong>${fmtPts(coach.puntos_esperados)} pts</strong></span>
               ${(lu.backup_coaches || []).length ? `<span style="color:#6b21a8">Alternativa: ${(lu.backup_coaches || []).map(c => esc(c.jugador) + " (" + fmtPts(c.puntos_esperados) + " pts)").join(", ")}</span>` : ""}
             </div>
           ` : ""}
