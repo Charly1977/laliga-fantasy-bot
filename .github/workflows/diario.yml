@@ -3,17 +3,23 @@ name: Informe Diario Fantasy
 on:
   workflow_dispatch:
   schedule:
-    # 22:00 Europe/Madrid
-    - cron: '0 20 * * *'   # verano (CEST = UTC+2)
-    - cron: '0 21 * * *'   # invierno (CET = UTC+1)
-    # 06:50 Europe/Madrid
-    - cron: '50 4 * * *'   # verano (CEST = UTC+2)
-    - cron: '50 5 * * *'   # invierno (CET = UTC+1)
+    # Horas objetivo en Europe/Madrid
+    - cron: '0 20 * * *'   # 22:00 verano (CEST = UTC+2)
+    - cron: '0 21 * * *'   # 22:00 invierno (CET = UTC+1)
+    - cron: '50 4 * * *'   # 06:50 verano (CEST = UTC+2)
+    - cron: '50 5 * * *'   # 06:50 invierno (CET = UTC+1)
+    # GitHub retrasa a menudo el cron. Estos disparos de respaldo
+    # recuperan la franja pendiente sin repetir un informe ya generado.
+    - cron: '*/15 * * * *'
 
 permissions:
   contents: read
   pages: write
   id-token: write
+
+concurrency:
+  group: informe-diario-fantasy
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -22,7 +28,7 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Comprobar horario Europe/Madrid
+      - name: Comprobar franja Europe/Madrid
         id: schedule_gate
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
@@ -30,15 +36,46 @@ jobs:
             echo "Ejecucion manual: se omite el filtro horario."
             exit 0
           fi
-          MADRID_HOUR=$(TZ="Europe/Madrid" date +%H)
-          MADRID_MIN=$(TZ="Europe/Madrid" date +%M)
-          echo "Hora actual en Europe/Madrid: ${MADRID_HOUR}:${MADRID_MIN}"
-          # 22:00 -> hora 22; 06:50 -> hora 06 (margen si GitHub retrasa el cron)
-          if [ "$MADRID_HOUR" = "22" ] || [ "$MADRID_HOUR" = "06" ]; then
-            echo "should_run=true" >> "$GITHUB_OUTPUT"
+
+          NOW_EPOCH=$(date +%s)
+          MADRID_NOW=$(TZ="Europe/Madrid" date +"%Y-%m-%d %H:%M:%S")
+          TODAY=$(TZ="Europe/Madrid" date +%Y-%m-%d)
+          YDAY=$(TZ="Europe/Madrid" date -d "yesterday" +%Y-%m-%d)
+          SLOT_MORNING=$(TZ="Europe/Madrid" date -d "${TODAY} 06:50:00" +%s)
+          SLOT_EVENING=$(TZ="Europe/Madrid" date -d "${TODAY} 22:00:00" +%s)
+
+          if [ "$NOW_EPOCH" -ge "$SLOT_EVENING" ]; then
+            SLOT_NAME="22:00"
+            SLOT_START="$SLOT_EVENING"
+          elif [ "$NOW_EPOCH" -ge "$SLOT_MORNING" ]; then
+            SLOT_NAME="06:50"
+            SLOT_START="$SLOT_MORNING"
           else
+            SLOT_NAME="22:00"
+            SLOT_START=$(TZ="Europe/Madrid" date -d "${YDAY} 22:00:00" +%s)
+          fi
+
+          echo "Hora actual en Europe/Madrid: ${MADRID_NOW}"
+          echo "Franja activa: ${SLOT_NAME}"
+
+          GEN_ISO=$(curl -fsSL --max-time 20 "https://charly1977.github.io/laliga-fantasy-bot/data.json?ts=${NOW_EPOCH}" \
+            | python3 -c "import sys,json; print(json.load(sys.stdin).get('meta',{}).get('generated_iso',''))" \
+            || true)
+
+          if [ -n "$GEN_ISO" ]; then
+            GEN_EPOCH=$(TZ="Europe/Madrid" date -d "$GEN_ISO" +%s || echo 0)
+            echo "Ultimo informe publicado: ${GEN_ISO}"
+          else
+            GEN_EPOCH=0
+            echo "No se pudo leer la fecha del ultimo informe publicado."
+          fi
+
+          if [ "$GEN_EPOCH" -ge "$SLOT_START" ]; then
             echo "should_run=false" >> "$GITHUB_OUTPUT"
-            echo "Se omite esta ejecucion: no coincide con 06:50 ni 22:00 en Espana."
+            echo "Se omite esta ejecucion: la franja ${SLOT_NAME} ya tiene un informe generado."
+          else
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+            echo "Se lanza el proceso: la franja ${SLOT_NAME} aun no tiene informe."
           fi
 
       - name: Checkout
